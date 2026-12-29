@@ -225,6 +225,13 @@ nav.tabs{bottom:calc(10px + env(safe-area-inset-bottom))}
 .checkItem{padding:8px 0;border-bottom:1px dashed #cbd5e1}.checkItem:last-child{border-bottom:0}
 .checkItem b{color:var(--navy)}
 .heuristicNote{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.7}
+/* ===== Auto cover from PDF first page ===== */
+.card img.coverImg{background:linear-gradient(140deg,var(--navy),var(--orange))}
+#coverPreview{margin-top:10px}
+#coverPreview img{max-width:220px;max-height:300px;width:auto;height:auto;object-fit:contain;border-radius:14px;border:2px solid #d7e1f2;box-shadow:0 8px 18px rgba(11,42,91,.18);display:block}
+#coverPreview .coverNote{margin-top:8px}
+.autoCoverRow{display:flex;align-items:flex-start;gap:10px;margin-top:10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:14px;padding:12px;line-height:1.7}
+.autoCoverRow input{width:22px;height:22px;flex:0 0 22px;margin-top:2px;accent-color:var(--orange)}
 </style></head><body>
 <div id="splash"><div class="logo">📚</div><h1>သုတစာပေ</h1>
 <p>မင်္ဂလာပါ စာပေသုတ Application အားအသုံးပြုသည့်အတွက်ကျေးဇူးအထူးတင်ရှိပါသည်။ နားထောင်လိုသည့် ကဏ္ဍအလိုက်ကိုယ်တိုင်ရှာဖွေလေ့လာဖတ်ရှုနိုင်ပြီး အသံဖိုင်များလည်း လွယ်ကူစွာနားဆင်နိုင်ရန်ပြုလုပ်ပေးထားပါသည်။ ကျေးဇူးတင်ပါသည်</p>
@@ -307,7 +314,8 @@ function trialBanner(){if(!trialActive())return '';
  <small>သရဲ/တစ္ဆေအသံဇာတ်လမ်းနှင့် ရုပ်ပြစာပေအပါအဝင် ကဏ္ဍအားလုံးကို အခမဲ့ နားထောင်/ဖတ်ရှုနိုင်ပါသည်။ စမ်းသုံးခွင့် ကုန်လျှင် တစ်လ ${price.toLocaleString()} MMK ဖြင့် Unlock လုပ်နိုင်ပါသည်။</small></div>`;}
 setInterval(()=>{if(user&&user.trialActive){if(trialActive())tabs();else load();}},60000);
 function go(k){tab=k;clearInterval(pollTimer);render();}
-function bookCard(b){return `<div class="card">${b.coverUrl?`<img src="${b.coverUrl}">`:'<img alt="">'}
+function bookCard(b){return `<div class="card">${b.coverUrl?`<img class="coverImg" src="${b.coverUrl}" alt="${esc(b.title)}" loading="lazy">`
+ :`<img class="coverImg autoThumb" data-book-id="${b.id}" data-has-pdf="${b.hasPdf?1:0}" data-locked="${b.locked?1:0}" src="${coverPlaceholder(b)}" alt="${esc(b.title)}" loading="lazy">`}
  <span class="badge ${b.paid?'paid':'free'}">${b.paid?(b.locked?'🔒 Paid':(trialActive()&&!paidUnlocked()?'🎁 Trial အခမဲ့':'✅ Unlock')):'အခမဲ့'}</span>
  <h3>${esc(b.title)}</h3><div class="muted">${esc(b.author)} ${esc(b.chapter)}<br>${esc(b.category)}</div>
  <p class="muted">${esc(b.description)}</p>
@@ -400,6 +408,80 @@ function loadPdfJs(){if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
   sc.onerror=()=>{pdfJsPromise=null;reject(new Error('PDF.js ဒေါင်းလုပ် မရပါ (အင်တာနက် စစ်ဆေးပါ)'));};
   document.head.appendChild(sc);});
  return pdfJsPromise;}
+
+/* ===== PDF ပထမစာမျက်နှာမှ မျက်နှာဖုံး အလိုအလျောက် ဖန်တီးခြင်း ===== */
+function coverPlaceholder(b){
+ const hues=[['#0b2a5b','#f97316'],['#7c2d12','#f59e0b'],['#123a7d','#0369a1'],['#3b1d6e','#db2777'],['#0f4c5c','#16a34a']];
+ let h=0;const t=String(b.title||'');for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;
+ const c=hues[h%hues.length];
+ const icon=b.category==='ရုပ်ပြစာပေ'?'🎨':(b.hasPdf?'📖':'🎧');
+ const title=t.length>34?t.slice(0,34)+'…':t;
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">`
+  +`<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs>`
+  +`<rect width="600" height="800" fill="url(#g)"/>`
+  +`<text x="300" y="330" font-size="170" text-anchor="middle">${icon}</text>`
+  +`<text x="300" y="470" font-size="40" font-weight="bold" fill="#ffffff" text-anchor="middle" font-family="sans-serif">${esc(title)}</text>`
+  +`<text x="300" y="540" font-size="30" fill="#ffe9c4" text-anchor="middle" font-family="sans-serif">${esc(b.category||'')}</text>`
+  +`<text x="300" y="720" font-size="28" fill="#ffffff" opacity="0.85" text-anchor="middle" font-family="sans-serif">သုတစာပေ</text></svg>`;
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);}
+// source: {data:Uint8Array} (ရွေးထားသော PDF ဖိုင်) သို့မဟုတ် {url} (server ပေါ်ရှိ PDF)
+// ပထမစာမျက်နှာကို JPEG Blob အဖြစ် ပြန်ပေးသည်။ မအောင်မြင်လျှင် throw လုပ်သည်။
+async function renderPdfFirstPageJpeg(source,targetWidth){
+ const pdfjsLib=await loadPdfJs();
+ let task=null,doc=null;
+ try{
+  task=pdfjsLib.getDocument(source);
+  doc=await Promise.race([task.promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error('PDF ဖွင့်ချိန် ကြာလွန်းပါသည်')),90000))]);
+  const page=await doc.getPage(1);
+  const base=page.getViewport({scale:1});
+  let scale=(targetWidth||600)/base.width;
+  if(base.height*scale>1400)scale=1400/base.height; // အလွန်ရှည်သော စာမျက်နှာကို ကန့်သတ်သည်
+  const viewport=page.getViewport({scale});
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.floor(viewport.width));
+  canvas.height=Math.max(1,Math.floor(viewport.height));
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  await page.render({canvasContext:ctx,viewport}).promise;
+  const blob=await new Promise(res=>canvas.toBlob(res,'image/jpeg',0.85));
+  if(!blob)throw new Error('မျက်နှာဖုံးပုံ ဖန်တီး၍ မရပါ');
+  return blob;
+ }finally{
+  if(doc){try{await doc.destroy();}catch(e){}}
+  else if(task){try{task.destroy();}catch(e){}}
+ }}
+// မျက်နှာဖုံးမရှိသော စာအုပ်ဟောင်းများ — ကတ်မြင်ရမှသာ ပထမစာမျက်နှာ thumbnail ကို
+// တစ်ခုချင်း အစဉ်လိုက် ဖန်တီးပြသည် (PDF အများကြီး တပြိုင်နက် မဆွဲရန်)။
+const thumbCache=new Map(); // bookId -> objectURL | 'failed'
+let thumbQueue=Promise.resolve();
+function queueCoverThumb(img){
+ const id=img.dataset.bookId;
+ if(!id||img.dataset.thumbQueued)return;
+ img.dataset.thumbQueued='1';
+ if(thumbCache.has(id)){const u=thumbCache.get(id);if(u!=='failed')img.src=u;return;}
+ thumbQueue=thumbQueue.then(async()=>{
+  if(thumbCache.has(id)){const u=thumbCache.get(id);
+   document.querySelectorAll(`img.autoThumb[data-book-id="${id}"]`).forEach(el=>{if(u!=='failed')el.src=u;});return;}
+  try{
+   const url='/api/books/'+id+'/pdf?thumb=1'+(token?'&token='+encodeURIComponent(token):'');
+   const blob=await renderPdfFirstPageJpeg({url},400);
+   const objUrl=URL.createObjectURL(blob);
+   thumbCache.set(id,objUrl);
+   document.querySelectorAll(`img.autoThumb[data-book-id="${id}"]`).forEach(el=>{el.src=objUrl;});
+  }catch(e){thumbCache.set(id,'failed');} // placeholder ကိုသာ ဆက်ပြထားမည်
+ });
+}
+let thumbObserver=null;
+function scanCoverThumbs(){
+ const imgs=document.querySelectorAll('img.autoThumb[data-has-pdf="1"][data-locked="0"]:not([data-thumb-seen])');
+ if(!imgs.length)return;
+ if(!('IntersectionObserver' in window)){imgs.forEach(img=>{img.dataset.thumbSeen='1';queueCoverThumb(img);});return;}
+ if(!thumbObserver)thumbObserver=new IntersectionObserver(entries=>{
+  entries.forEach(en=>{if(en.isIntersecting){thumbObserver.unobserve(en.target);queueCoverThumb(en.target);}});
+ },{rootMargin:'250px'});
+ imgs.forEach(img=>{img.dataset.thumbSeen='1';thumbObserver.observe(img);});
+}
+new MutationObserver(()=>scanCoverThumbs()).observe(document.getElementById('main'),{childList:true,subtree:true});
 function pdfSetLoading(txt){$('readerLoading').style.display='block';$('readerError').style.display='none';
  $('pdfCanvas').style.display='none';if(txt)$('readerLoadingText').textContent=txt;}
 function pdfShowError(msg){$('readerLoading').style.display='none';$('pdfCanvas').style.display='none';
@@ -588,7 +670,9 @@ async function checkReceipt(id,btn){const box=$('check-'+id);if(!box)return;
 async function review(id,action){await api('/api/admin/payments/'+id+'/'+action,{method:'POST'});renderAdmin();}
 async function delBook(id){if(!confirm('ဖျက်မှာ သေချာလား?'))return;
  await api('/api/admin/books/'+id,{method:'DELETE'});load();}
-function bookForm(id){const b=books.find(x=>x.id===id)||{};
+let autoCoverBlob=null,autoCoverKey='',autoCoverSeq=0,autoCoverPromise=null,editingBook=null;
+function bookForm(id){const b=books.find(x=>x.id===id)||{};editingBook=id?b:null;
+ autoCoverBlob=null;autoCoverKey='';autoCoverPromise=null;autoCoverSeq++;
  $('sheet').innerHTML=`<h2>${id?'စာအုပ်ပြင်ရန်':'စာအုပ်အသစ် တင်ရန်'}</h2>
  <div class="field"><label>စာအုပ်အမည် *</label><input id="bTitle" value="${esc(b.title||'')}"></div>
  <div class="field"><label>စာရေးသူ / ဖတ်သူ</label><input id="bAuthor" value="${esc(b.author||'')}"></div>
@@ -598,22 +682,80 @@ function bookForm(id){const b=books.find(x=>x.id===id)||{};
   <option value="auto">ကဏ္ဍအလိုက် အလိုအလျောက်</option><option value="1">Paid (Lock)</option><option value="0">အခမဲ့</option></select></div>
  <div class="field"><label>အကြောင်းအကျဉ်း</label><textarea id="bDesc">${esc(b.description||'')}</textarea></div>
  <div class="field"><label>အသံဖိုင် (200MB အထိ)</label><input type="file" id="bAudio" accept="audio/*"></div>
- <div class="field"><label>စာအုပ် PDF (200MB အထိ)</label><input type="file" id="bPdf" accept="application/pdf"></div>
- <div class="field"><label>မျက်နှာဖုံးပုံ</label><input type="file" id="bCover" accept="image/*"></div>
- <div id="bMsg"></div><button class="btn" onclick="saveBook(${id||0})">တင်သွင်းရန်</button>
+ <div class="field"><label>စာအုပ် PDF (200MB အထိ)</label><input type="file" id="bPdf" accept="application/pdf" onchange="updateCoverPreview()"></div>
+ <div class="field"><label>မျက်နှာဖုံးပုံ (မထည့်ပါက PDF ပထမစာမျက်နှာကို အလိုအလျောက် သုံးပါမည်)</label><input type="file" id="bCover" accept="image/*" onchange="updateCoverPreview()">
+ <label class="autoCoverRow"><input type="checkbox" id="bAutoCover" onchange="updateCoverPreview()" ${b.coverUrl?'':'checked'}>
+ <span>🖼 PDF ပထမစာမျက်နှာကို မျက်နှာဖုံးအဖြစ် အလိုအလျောက် ဖန်တီးရန်${b.coverUrl?'<br><span class="muted">မျက်နှာဖုံး ရှိပြီးသားဖြစ်သဖြင့် ပုံမှန်အားဖြင့် မပြောင်းပါ။ PDF အသစ်၏ ပထမစာမျက်နှာဖြင့် အစားထိုးလိုမှသာ အမှန်ခြစ်ပါ။</span>':''}</span></label>
+ <div id="coverPreview"></div></div>
+ <div id="bMsg"></div><button class="btn" id="bSave" onclick="saveBook(${id||0})">တင်သွင်းရန်</button>
  <button class="btn ghost" onclick="closeModal()">ပိတ်ရန်</button>`;
- $('modal').classList.add('open');}
+ $('modal').classList.add('open');updateCoverPreview();}
+// လက်ရှိ form အခြေအနေအရ auto-cover လိုအပ်မှု/အရင်းအမြစ်ကို ဆုံးဖြတ်သည်
+function autoCoverSource(){
+ const manual=$('bCover')&&$('bCover').files[0];
+ if(manual)return null; // ကိုယ်တိုင်ရွေးထားသော မျက်နှာဖုံးကို ဦးစားပေးသည်
+ if(!$('bAutoCover')||!$('bAutoCover').checked)return null;
+ const pdf=$('bPdf')&&$('bPdf').files[0];
+ if(pdf)return {kind:'file',file:pdf,key:'file:'+pdf.name+':'+pdf.size+':'+pdf.lastModified};
+ if(editingBook&&editingBook.hasPdf&&!editingBook.coverUrl)
+  return {kind:'existing',id:editingBook.id,key:'existing:'+editingBook.id};
+ return null;}
+async function ensureAutoCover(){
+ const src=autoCoverSource();if(!src)return null;
+ if(autoCoverBlob&&autoCoverKey===src.key)return autoCoverBlob;
+ if(autoCoverPromise&&autoCoverKey===src.key)return autoCoverPromise;
+ autoCoverKey=src.key;autoCoverBlob=null;
+ autoCoverPromise=(async()=>{
+  const blob=src.kind==='file'
+   ?await renderPdfFirstPageJpeg({data:new Uint8Array(await src.file.arrayBuffer())},600)
+   :await renderPdfFirstPageJpeg({url:'/api/books/'+src.id+'/pdf?thumb=1'+(token?'&token='+encodeURIComponent(token):'')},600);
+  if(autoCoverKey===src.key)autoCoverBlob=blob;
+  return blob;})();
+ try{return await autoCoverPromise;}
+ finally{if(autoCoverKey===src.key)autoCoverPromise=null;}}
+async function updateCoverPreview(){
+ const box=$('coverPreview');if(!box)return;
+ const seq=++autoCoverSeq;
+ const manual=$('bCover').files[0];
+ if(manual){box.innerHTML=`<img src="${URL.createObjectURL(manual)}" alt="မျက်နှာဖုံး"><div class="muted coverNote">✅ ကိုယ်တိုင်ရွေးထားသော မျက်နှာဖုံးပုံကို သုံးပါမည်။</div>`;return;}
+ const src=autoCoverSource();
+ if(!src){
+  box.innerHTML=editingBook&&editingBook.coverUrl
+   ?`<img src="${editingBook.coverUrl}" alt="မျက်နှာဖုံး"><div class="muted coverNote">လက်ရှိ မျက်နှာဖုံးပုံကို ဆက်သုံးပါမည်။</div>`
+   :`<div class="muted coverNote">မျက်နှာဖုံးပုံ မရွေးထားပါ။ PDF ရွေးလျှင် ပထမစာမျက်နှာကို မျက်နှာဖုံးအဖြစ် အလိုအလျောက် ဖန်တီးပေးပါမည်။</div>`;
+  return;}
+ box.innerHTML='<div class="muted coverNote">⏳ PDF ပထမစာမျက်နှာမှ မျက်နှာဖုံး ဖန်တီးနေပါသည်…</div>';
+ try{const blob=await ensureAutoCover();
+  if(seq!==autoCoverSeq||!$('coverPreview'))return; // form ပြောင်းသွားလျှင် မပြတော့ပါ
+  box.innerHTML=`<img src="${URL.createObjectURL(blob)}" alt="အလိုအလျောက် မျက်နှာဖုံး"><div class="muted coverNote">✅ PDF ပထမစာမျက်နှာကို မျက်နှာဖုံးအဖြစ် အလိုအလျောက် သုံးပါမည်။</div>`;
+ }catch(e){
+  if(seq!==autoCoverSeq||!$('coverPreview'))return;
+  box.innerHTML='<div class="err coverNote">⚠️ PDF ပထမစာမျက်နှာမှ မျက်နှာဖုံး မဖန်တီးနိုင်ပါ ('+esc(e.message||e)+')။ မျက်နှာဖုံးပုံ ကိုယ်တိုင် ရွေးထည့်နိုင်ပါသည်။</div>';}}
 function closeModal(){$('modal').classList.remove('open')}
-async function saveBook(id){const fd=new FormData();
- fd.append('title',$('bTitle').value);fd.append('author',$('bAuthor').value);
- fd.append('chapter',$('bChapter').value);fd.append('category',$('bCat').value);
- fd.append('description',$('bDesc').value);
- if($('bPaid').value!=='auto')fd.append('paid',$('bPaid').value);
- for(const [k,el] of [['audio','bAudio'],['pdf','bPdf'],['cover','bCover']])
-  if($(el).files[0])fd.append(k,$(el).files[0]);
- $('bMsg').innerHTML='<div class="ok">တင်နေပါသည်… ဖိုင်ကြီးလျှင် ခဏစောင့်ပါ။</div>';
- try{await api(id?'/api/admin/books/'+id:'/api/admin/books',{method:id?'PUT':'POST',body:fd});
-  closeModal();await load();tab='admin';render();}
- catch(e){$('bMsg').innerHTML='<div class="err">'+esc(e.message)+'</div>';}}
+async function saveBook(id){const saveBtn=$('bSave');if(saveBtn)saveBtn.disabled=true;
+ try{
+  // မျက်နှာဖုံး ကိုယ်တိုင်မရွေးထားဘဲ PDF ရှိလျှင် ပထမစာမျက်နှာမှ အလိုအလျောက် ဖန်တီးသည်
+  let coverFile=$('bCover').files[0]||null;
+  if(!coverFile&&autoCoverSource()){
+   $('bMsg').innerHTML='<div class="ok">🖼 PDF ပထမစာမျက်နှာမှ မျက်နှာဖုံး ဖန်တီးနေပါသည်…</div>';
+   try{const blob=await ensureAutoCover();
+    if(blob)coverFile=new File([blob],'cover.jpg',{type:'image/jpeg'});}
+   catch(e){
+    if(!confirm('PDF ပထမစာမျက်နှာမှ မျက်နှာဖုံး အလိုအလျောက် မဖန်တီးနိုင်ပါ။ မျက်နှာဖုံးမပါဘဲ ဆက်တင်မည်လား?')){
+     $('bMsg').innerHTML='<div class="err">မျက်နှာဖုံးပုံ ကိုယ်တိုင် ရွေးထည့်ပြီးမှ ထပ်တင်ပါ။</div>';return;}}}
+  const fd=new FormData();
+  fd.append('title',$('bTitle').value);fd.append('author',$('bAuthor').value);
+  fd.append('chapter',$('bChapter').value);fd.append('category',$('bCat').value);
+  fd.append('description',$('bDesc').value);
+  if($('bPaid').value!=='auto')fd.append('paid',$('bPaid').value);
+  if($('bAudio').files[0])fd.append('audio',$('bAudio').files[0]);
+  if($('bPdf').files[0])fd.append('pdf',$('bPdf').files[0]);
+  if(coverFile)fd.append('cover',coverFile);
+  $('bMsg').innerHTML='<div class="ok">တင်နေပါသည်… ဖိုင်ကြီးလျှင် ခဏစောင့်ပါ။</div>';
+  const d=await api(id?'/api/admin/books/'+id:'/api/admin/books',{method:id?'PUT':'POST',body:fd});
+  if(d&&d.book)thumbCache.delete(String(d.book.id));
+  closeModal();await load();tab='admin';render();
+ }catch(e){if($('bMsg'))$('bMsg').innerHTML='<div class="err">'+esc(e.message)+'</div>';}
+ finally{if(saveBtn&&document.body.contains(saveBtn))saveBtn.disabled=false;}}
 load();
 </script></body></html>
