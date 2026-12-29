@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS download_events(
   kind TEXT, created_at INTEGER NOT NULL);
 `);
 
+// Migration: receipt original filename/mime (any file type)
+for (const col of ['receipt_name TEXT','receipt_mime TEXT']) {
+  try { db.exec('ALTER TABLE payments ADD COLUMN ' + col); } catch {}
+}
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(pw, salt, 64).toString('hex');
@@ -209,16 +213,27 @@ app.delete('/api/admin/books/:id', requireAdmin, (req, res) => {
 
 // Range streaming with access check
 const MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
-  '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
-function streamFile(req, res, filename, downloadName) {
-  const filePath = path.join(UPLOAD_DIR, filename);
+  '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+  '.gif': 'image/gif', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.heic': 'image/heic', '.heif': 'image/heif',
+  '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.json': 'application/json',
+  '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.zip': 'application/zip', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' };
+function mimeFor(filename, storedMime) {
+  return MIME[path.extname(filename || '').toLowerCase()] || storedMime || 'application/octet-stream';
+}
+function streamFile(req, res, filename, downloadName, storedMime) {
+  const filePath = path.join(UPLOAD_DIR, path.basename(filename));
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'ဖိုင် မတွေ့ပါ။' });
   const stat = fs.statSync(filePath);
-  const type = MIME[path.extname(filename).toLowerCase()] || 'application/octet-stream';
+  const type = mimeFor(filename, storedMime);
   const range = req.headers.range;
   res.setHeader('Content-Type', type);
   res.setHeader('Accept-Ranges', 'bytes');
-  if (downloadName) res.setHeader('Content-Disposition', 'inline; filename="' + encodeURIComponent(downloadName) + '"');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const dispName = downloadName || path.basename(filename);
+  res.setHeader('Content-Disposition', "inline; filename*=UTF-8''" + encodeURIComponent(dispName));
   if (range) {
     const m = /bytes=(\d*)-(\d*)/.exec(range);
     let start = m[1] ? parseInt(m[1], 10) : 0;
@@ -290,18 +305,20 @@ function grantMonth(userId) {
 app.post('/api/payments', requireAuth, upload.single('receipt'), async (req, res) => {
   const method = req.body.method;
   if (!PAYMENT_ACCOUNTS[method]) return res.status(400).json({ error: 'WavePay သို့မဟုတ် KBZPay ရွေးပါ။' });
-  if (!req.file) return res.status(400).json({ error: 'ပြေစာပုံ တင်ပေးပါ။' });
+  if (!req.file) return res.status(400).json({ error: 'ပြေစာဖိုင် တင်ပေးပါ။' });
   const buf = fs.readFileSync(req.file.path);
   const hash = crypto.createHash('sha256').update(buf).digest('hex');
   const dup = db.prepare("SELECT id FROM payments WHERE receipt_hash=? AND status!='rejected'").get(hash);
   if (dup) return res.status(409).json({ error: 'ဒီပြေစာကို သုံးပြီးသားပါ။ ပြေစာအသစ် တင်ပေးပါ။' });
-  const text = await ocrReceipt(req.file.path);
+  const isImage = /^image\//.test(req.file.mimetype || '') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(req.file.originalname || '');
+  const text = isImage ? await ocrReceipt(req.file.path) : '';
   const flat = text.replace(/[\s,]/g, '').toLowerCase();
   const nameOk = flat.includes('nayzinlatt');
   const amountOk = flat.includes('5000');
   let status = 'pending', note = 'ပိုင်ရှင် စစ်ဆေးရန် စောင့်ဆိုင်းနေပါသည်။';
-  const info = db.prepare(`INSERT INTO payments(user_id,method,amount,receipt_file,receipt_hash,ocr_text,status,note,created_at)
-    VALUES(?,?,?,?,?,?,?,?,?)`).run(req.user.id, method, PRICE_MMK, req.file.filename, hash, text.slice(0, 2000), status, note, now());
+  const info = db.prepare(`INSERT INTO payments(user_id,method,amount,receipt_file,receipt_hash,ocr_text,status,note,created_at,receipt_name,receipt_mime)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, method, PRICE_MMK, req.file.filename, hash, text.slice(0, 2000), status, note, now(),
+      req.file.originalname || req.file.filename, req.file.mimetype || mimeFor(req.file.filename));
   if (nameOk && amountOk) {
     status = 'approved'; note = 'အလိုအလျောက် စစ်ဆေးအောင်မြင်ပါသည်။';
     db.prepare('UPDATE payments SET status=?,note=?,reviewed_at=? WHERE id=?').run(status, note, now(), info.lastInsertRowid);
@@ -316,15 +333,23 @@ app.get('/api/my/payments', requireAuth, (req, res) => {
 });
 app.get('/api/admin/payments', requireAdmin, (req, res) => {
   const rows = db.prepare(`SELECT p.*, u.name AS user_name, u.login_id FROM payments p
-    JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC LIMIT 200`).all();
-  res.json({ payments: rows.map(p => ({ id: p.id, method: p.method, amount: p.amount, status: p.status,
-    note: p.note, createdAt: p.created_at, userName: p.user_name, loginId: p.login_id,
-    receiptUrl: p.receipt_file ? '/api/admin/payments/' + p.id + '/receipt' : null })) });
+    JOIN users u ON u.id=p.user_id ORDER BY (p.status='pending') DESC, p.created_at DESC LIMIT 200`).all();
+  res.json({ payments: rows.map(p => {
+    const receiptMime = p.receipt_mime || (p.receipt_file ? mimeFor(p.receipt_file) : null);
+    const receiptName = p.receipt_name || p.receipt_file || null;
+    return { id: p.id, paymentId: p.id, user_id: p.user_id, userId: p.user_id,
+      user_name: p.user_name, userName: p.user_name, login_id: p.login_id, loginId: p.login_id,
+      method: p.method, amount: p.amount, status: p.status, note: p.note,
+      created_at: p.created_at, createdAt: p.created_at, reviewed_at: p.reviewed_at, reviewedAt: p.reviewed_at,
+      receipt_file: p.receipt_file, receiptFilename: receiptName, receipt_name: receiptName,
+      receipt_mime: receiptMime, receiptMime,
+      receiptUrl: p.receipt_file ? '/api/admin/payments/' + p.id + '/receipt' : null };
+  }) });
 });
 app.get('/api/admin/payments/:id/receipt', requireAdmin, (req, res) => {
   const p = db.prepare('SELECT * FROM payments WHERE id=?').get(req.params.id);
   if (!p || !p.receipt_file) return res.status(404).end();
-  streamFile(req, res, p.receipt_file);
+  streamFile(req, res, p.receipt_file, p.receipt_name || p.receipt_file, p.receipt_mime);
 });
 app.post('/api/admin/payments/:id/:action(approve|reject)', requireAdmin, (req, res) => {
   const p = db.prepare('SELECT * FROM payments WHERE id=?').get(req.params.id);
