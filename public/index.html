@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="my"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>သုတစာပေ</title>
+<meta name="theme-color" content="#0B2A5B">
+<style>
+:root{--orange:#F97316;--navy:#0B2A5B;--bg:#F4F6FB;--card:#fff;--text:#17233B;--muted:#64748B}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,'Noto Sans Myanmar',sans-serif;background:var(--bg);color:var(--text)}
+button{font-family:inherit;cursor:pointer}input,select,textarea{font-family:inherit;font-size:16px}
+#splash{position:fixed;inset:0;background:linear-gradient(160deg,var(--navy),#123a7d);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;z-index:50}
+#splash .logo{font-size:64px}#splash h1{color:var(--orange);font-size:40px;margin:8px}
+#splash p{line-height:1.9;font-size:17px;max-width:520px}
+.bar{width:80%;max-width:360px;height:8px;background:#ffffff33;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--orange);width:0;transition:width .2s linear}
+header{background:var(--navy);color:#fff;padding:16px;position:sticky;top:0;z-index:20}
+header h1{margin:0;color:var(--orange);font-size:26px}
+.wrap{max-width:900px;margin:auto;padding:14px 14px 120px}
+.search{width:100%;padding:13px;border-radius:14px;border:1px solid #CBD5E1;margin:12px 0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
+.chip{border:2px solid var(--navy);background:#fff;color:var(--navy);border-radius:99px;padding:9px 15px;white-space:nowrap;font-weight:700}
+.chip.on{background:var(--orange);border-color:var(--orange);color:#fff}
+@keyframes pageflip{0%{transform:perspective(900px) rotateY(-55deg);opacity:.2}100%{transform:none;opacity:1}}
+.flip{animation:pageflip .55s ease;transform-origin:left center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+.card{background:var(--card);border-radius:18px;padding:14px;box-shadow:0 4px 18px #0b2a5b14}
+.card img{width:100%;height:150px;object-fit:cover;border-radius:12px;background:linear-gradient(140deg,var(--navy),var(--orange))}
+.card h3{margin:10px 0 4px;font-size:18px}.muted{color:var(--muted);font-size:14px;line-height:1.6}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:800}
+.paid{background:#FFF1E6;color:#C2410C}.free{background:#E6F7EE;color:#15803D}
+.btn{background:var(--orange);color:#fff;border:0;border-radius:14px;padding:13px 18px;font-weight:800;font-size:16px;width:100%;margin-top:10px}
+.btn.navy{background:var(--navy)}.btn.ghost{background:#fff;color:var(--navy);border:2px solid var(--navy)}
+.btn:disabled{opacity:.5}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #E2E8F0;display:flex;z-index:30}
+nav.tabs button{flex:1;background:none;border:0;padding:12px 2px;font-weight:700;color:var(--muted);font-size:13px}
+nav.tabs button.on{color:var(--orange)}
+.modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:40}
+.modal.open{display:flex}.sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:20px}
+.field{margin:12px 0}.field label{font-weight:800;display:block;margin-bottom:6px}
+.field input,.field select,.field textarea{width:100%;padding:13px;border:1px solid #CBD5E1;border-radius:12px}
+.err{background:#FEF2F2;color:#B91C1C;padding:12px;border-radius:12px;line-height:1.7}
+.ok{background:#F0FDF4;color:#15803D;padding:12px;border-radius:12px;line-height:1.7}
+#player{position:fixed;left:10px;right:10px;bottom:64px;background:var(--navy);color:#fff;border-radius:18px;padding:12px;display:none;z-index:35;box-shadow:0 10px 30px #0005}
+#player.show{display:block}.controls{display:flex;align-items:center;justify-content:center;gap:8px}
+.controls button{background:#ffffff22;color:#fff;border:0;border-radius:50%;width:46px;height:46px;font-size:18px}
+.controls .play{background:var(--orange);width:60px;height:60px;font-size:24px}
+#seek{width:100%}select.speed{border-radius:10px;padding:6px}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat div{background:#fff;border-radius:14px;padding:14px}
+.stat b{font-size:24px;color:var(--navy);display:block}
+.row{display:flex;gap:8px}.row>*{flex:1}
+</style></head><body>
+<div id="splash"><div class="logo">📚</div><h1>သုတစာပေ</h1>
+<p>မင်္ဂလာပါ စာပေသုတ Application အားအသုံးပြုသည့်အတွက်ကျေးဇူးအထူးတင်ရှိပါသည်။ နားထောင်လိုသည့် ကဏ္ဍအလိုက်ကိုယ်တိုင်ရှာဖွေလေ့လာဖတ်ရှုနိုင်ပြီး အသံဖိုင်များလည်း လွယ်ကူစွာနားဆင်နိုင်ရန်ပြုလုပ်ပေးထားပါသည်။ ကျေးဇူးတင်ပါသည်</p>
+<div class="bar"><i id="splashBar"></i></div><p id="splashCount">၁၀ စက္ကန့်</p>
+<button class="btn" style="max-width:320px" onclick="hideSplash()">စတင်အသုံးပြုရန်</button></div>
+
+<header><h1>📚 သုတစာပေ</h1><div id="userLine" class="muted" style="color:#CBD5E1"></div></header>
+<div class="wrap" id="main"></div>
+
+<div id="player"><b id="pTitle"></b>
+<input type="range" id="seek" min="0" max="100" value="0">
+<div class="controls">
+<button onclick="prevTrack()" title="Previous">⏮</button>
+<button onclick="skip(-15)">-15</button>
+<button class="play" id="playBtn" onclick="togglePlay()">▶</button>
+<button onclick="skip(15)">+15</button>
+<button onclick="nextTrack()" title="Next">⏭</button>
+<button onclick="replay()" title="Replay">↺</button>
+<select class="speed" id="speed" onchange="setSpeed()"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
+</div><audio id="audio" preload="metadata"></audio></div>
+
+<nav class="tabs" id="tabs"></nav>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let token=localStorage.getItem('ts_token')||'', user=null, books=[], categories=[], accounts={}, price=5000;
+let tab='home', cat='အားလုံး', query='', playlist=[], trackIdx=-1, pollTimer=null;
+const mmNum=n=>String(n).replace(/\d/g,d=>'၀၁၂၃၄၅၆၇၈၉'[d]);
+let splashLeft=10;
+const splashTimer=setInterval(()=>{splashLeft--; $('splashBar').style.width=((10-splashLeft)*10)+'%';
+ $('splashCount').textContent=mmNum(Math.max(splashLeft,0))+' စက္ကန့်'; if(splashLeft<=0)hideSplash();},1000);
+function hideSplash(){clearInterval(splashTimer);$('splash').style.display='none';}
+async function api(path,opts={}){opts.headers={...(opts.headers||{}),...(token?{Authorization:'Bearer '+token}:{})};
+ if(opts.body&&!(opts.body instanceof FormData)){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(opts.body);}
+ const r=await fetch(path,opts); const d=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(d.error||'အမှားဖြစ်သွားပါသည်။'); return d;}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function load(){const d=await api('/api/books');books=d.books;categories=d.categories;accounts=d.accounts;price=d.price;user=d.user;render();}
+function tabs(){const t=[['home','🏠 ပင်မ'],['my','📖 ကျွန်ုပ်၏ စာအုပ်များ'],['pay','💳 ငွေပေးချေမှု']];
+ if(user&&user.isAdmin)t.push(['admin','🛠 Admin']);
+ t.push(['account',user?'👤 အကောင့်':'🔑 ဝင်ရန်']);
+ $('tabs').innerHTML=t.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+ $('userLine').textContent=user?('မင်္ဂလာပါ '+user.name+(user.unlocked?' • Unlock ရထားပါသည်':'')):'အကောင့်ဝင်၍ အသုံးပြုပါ';}
+function go(k){tab=k;clearInterval(pollTimer);render();}
+function bookCard(b){return `<div class="card">${b.coverUrl?`<img src="${b.coverUrl}">`:'<img alt="">'}
+ <span class="badge ${b.paid?'paid':'free'}">${b.paid?(b.locked?'🔒 Paid':'✅ Unlock'):'အခမဲ့'}</span>
+ <h3>${esc(b.title)}</h3><div class="muted">${esc(b.author)} ${esc(b.chapter)}<br>${esc(b.category)}</div>
+ <p class="muted">${esc(b.description)}</p>
+ ${b.hasAudio?`<button class="btn" onclick="playBook(${b.id})">▶ နားထောင်ရန်</button>`:''}
+ ${b.hasPdf?`<button class="btn navy" onclick="readBook(${b.id})">📖 ဖတ်ရှုရန်</button>`:''}
+ ${user?`<button class="btn ghost" onclick="fav(${b.id})">⭐ အကြိုက်ဆုံး</button>`:''}</div>`}
+function render(){tabs();const m=$('main');
+ if(tab==='home'){const cats=['အားလုံး',...categories];
+  const list=books.filter(b=>(cat==='အားလုံး'||b.category===cat)&&
+   (b.title+b.author+b.category).toLowerCase().includes(query.toLowerCase()));
+  m.innerHTML=`<input class="search" placeholder="🔍 စာအုပ်၊ စာရေးသူ ရှာရန်" value="${esc(query)}" oninput="query=this.value;renderList()">
+  <div class="chips">${cats.map(c=>`<button class="chip ${cat===c?'on':''}" onclick="cat='${c}';render()">${c}</button>`).join('')}</div>
+  <div id="list" class="grid flip">${list.map(bookCard).join('')||'<p class="muted">စာအုပ် မရှိသေးပါ။</p>'}</div>`;}
+ else if(tab==='my')renderMy();
+ else if(tab==='pay')renderPay();
+ else if(tab==='account')renderAccount();
+ else if(tab==='admin')renderAdmin();}
+function renderList(){const list=books.filter(b=>(cat==='အားလုံး'||b.category===cat)&&
+ (b.title+b.author+b.category).toLowerCase().includes(query.toLowerCase()));
+ $('list').innerHTML=list.map(bookCard).join('')||'<p class="muted">မတွေ့ပါ။</p>';}
+function needLogin(){if(user)return false;tab='account';render();alert('အရင်ဆုံး အကောင့်ဝင်ပါ။');return true;}
+function playBook(id){const b=books.find(x=>x.id===id);if(!b)return;
+ if(b.locked){if(needLogin())return;tab='pay';render();return;}
+ playlist=books.filter(x=>x.category===b.category&&x.hasAudio&&!x.locked);
+ trackIdx=playlist.findIndex(x=>x.id===id);startTrack();}
+function startTrack(){const b=playlist[trackIdx];if(!b)return;const a=$('audio');
+ a.src='/api/books/'+b.id+'/audio'+(token?'?token='+encodeURIComponent(token):'');
+ $('pTitle').textContent=b.title;$('player').classList.add('show');a.play();$('playBtn').textContent='⏸';
+ if(user)api('/api/my/library/'+b.id,{method:'POST',body:{}}).catch(()=>{});}
+function togglePlay(){const a=$('audio');if(a.paused){a.play();$('playBtn').textContent='⏸'}else{a.pause();$('playBtn').textContent='▶'}}
+function skip(s){$('audio').currentTime+=s}function replay(){$('audio').currentTime=0;$('audio').play()}
+function nextTrack(){if(trackIdx<playlist.length-1){trackIdx++;startTrack()}}
+function prevTrack(){if(trackIdx>0){trackIdx--;startTrack()}}
+function setSpeed(){$('audio').playbackRate=parseFloat($('speed').value)}
+$('audio').addEventListener('timeupdate',e=>{const a=e.target;if(a.duration)$('seek').value=a.currentTime/a.duration*100;
+ const b=playlist[trackIdx];if(b&&user&&Math.floor(a.currentTime)%10===0)
+  api('/api/my/library/'+b.id,{method:'POST',body:{progress:a.currentTime}}).catch(()=>{});});
+$('audio').addEventListener('ended',nextTrack);
+$('seek').addEventListener('input',e=>{const a=$('audio');if(a.duration)a.currentTime=e.target.value/100*a.duration});
+function readBook(id){const b=books.find(x=>x.id===id);if(b.locked){if(needLogin())return;tab='pay';render();return;}
+ window.open('/api/books/'+id+'/pdf'+(token?'?token='+encodeURIComponent(token):''),'_blank');}
+async function fav(id){if(needLogin())return;await api('/api/my/library/'+id,{method:'POST',body:{favorite:true}});alert('အကြိုက်ဆုံးစာရင်းသို့ ထည့်ပြီးပါပြီ။');}
+async function renderMy(){if(!user){$('main').innerHTML='<p class="muted">အကောင့်ဝင်ပါ။</p>';return;}
+ const d=await api('/api/my/library');
+ $('main').innerHTML='<h2>📖 ကျွန်ုပ်၏ စာအုပ်များ</h2><div class="grid flip">'+
+  (d.items.map(bookCard).join('')||'<p class="muted">မရှိသေးပါ။</p>')+'</div>';}
+function renderPay(){if(!user){$('main').innerHTML='<p class="muted">ငွေပေးချေရန် အကောင့်ဝင်ပါ။</p><button class="btn" onclick="go(\'account\')">အကောင့်ဝင်ရန်</button>';return;}
+ $('main').innerHTML=`<h2>💳 Paid Unlock — တစ်လ ${price.toLocaleString()} MMK</h2>
+ <p class="muted">သရဲ/တစ္ဆေအသံဇာတ်လမ်းနှင့် ရုပ်ပြစာပေကဏ္ဍများအတွက် ဖြစ်ပါသည်။ ကျန်ကဏ္ဍများ အခမဲ့ပါ။</p>
+ ${user.unlocked?'<div class="ok">✅ Unlock ရထားပါသည်။ သက်တမ်း: '+new Date(user.unlockUntil).toLocaleDateString()+'</div>':''}
+ ${Object.entries(accounts).map(([k,a])=>`<div class="card" style="margin:12px 0"><h3>${a.label}</h3>
+  <p>အကောင့်အမည်: <b>${a.name}</b><br>နံပါတ်: <b>${a.number}</b></p>
+  <button class="btn ghost" onclick="navigator.clipboard.writeText('${a.number}');alert('နံပါတ် ကူးပြီးပါပြီ။')">နံပါတ် ကူးရန်</button></div>`).join('')}
+ <div class="field"><label>ငွေပေးချေနည်းလမ်း</label><select id="method">
+ <option value="wavepay">WavePay</option><option value="kbzpay">KBZPay</option></select></div>
+ <div class="field"><label>ပြေစာပုံ</label><input type="file" id="receipt" accept="image/*"></div>
+ <div id="payMsg"></div><button class="btn" onclick="submitPay()">ပြေစာတင်သွင်းမည်</button>
+ <h3>ကျွန်ုပ်၏ ငွေပေးချေမှုများ</h3><div id="myPays">ခဏစောင့်ပါ…</div>`;
+ api('/api/my/payments').then(d=>{$('myPays').innerHTML=d.payments.map(p=>
+  `<div class="card" style="margin:8px 0">${p.method} • ${p.amount.toLocaleString()} MMK • <b>${p.status}</b><br><span class="muted">${esc(p.note||'')}</span></div>`).join('')||'<p class="muted">မရှိသေးပါ။</p>';});}
+async function submitPay(){const f=$('receipt').files[0];if(!f)return alert('ပြေစာပုံ ရွေးပါ။');
+ const fd=new FormData();fd.append('method',$('method').value);fd.append('receipt',f);
+ try{const d=await api('/api/payments',{method:'POST',body:fd});user=d.user;
+  $('payMsg').innerHTML='<div class="'+(d.status==='approved'?'ok':'err')+'">'+esc(d.note)+'</div>';load();}
+ catch(e){$('payMsg').innerHTML='<div class="err">'+esc(e.message)+'</div>';}}
+function renderAccount(){if(user){$('main').innerHTML=`<div class="card"><h2>👤 ${esc(user.name)}</h2>
+ <p class="muted">${esc(user.loginId)}<br>${user.unlocked?'✅ Unlock သက်တမ်း: '+new Date(user.unlockUntil).toLocaleDateString():'Paid Unlock မရသေးပါ'}</p>
+ <button class="btn navy" onclick="logout()">အကောင့်မှ ထွက်ရန်</button></div>`;return;}
+ $('main').innerHTML=`<h2>🔑 အကောင့်ဖွင့် / ဝင်ရန်</h2>
+ <div class="field"><label>အမည် (အကောင့်အသစ်အတွက်)</label><input id="name" placeholder="ဥပမာ Mg Nay Zin Latt"></div>
+ <div class="field"><label>Gmail လိပ်စာ သို့မဟုတ် ဖုန်းနံပါတ် *</label><input id="loginId" placeholder="09… သို့မဟုတ် name@gmail.com"></div>
+ <div class="field"><label>Password *</label><input id="password" type="password" placeholder="အနည်းဆုံး ၈ လုံး"></div>
+ <div id="authMsg"></div>
+ <button class="btn" onclick="authDo('signup')">အကောင့်ဖွင့်ပြီး စတင်အသုံးပြုရန်</button>
+ <button class="btn navy" onclick="authDo('login')">အကောင့်ရှိပြီးသား — ဝင်ရန်</button>
+ <p class="muted">Google Account တိုက်ရိုက်ဝင်ခလုတ် မရှိသေးပါ။ သင့် Gmail လိပ်စာကို အထက်တွင်ထည့်၍ password အသစ် သတ်မှတ်ပြီး အကောင့်ဖွင့်ပါ။ နောက်တစ်ကြိမ်တွင် ထို Gmail (သို့မဟုတ် ဖုန်းနံပါတ်) နှင့် password ဖြင့် ပြန်ဝင်ရုံဖြင့် ငွေပေးချေထားမှုများ မပျောက်ပါ။</p>`;}
+async function authDo(kind){try{const d=await api('/api/auth/'+kind,{method:'POST',body:{
+ name:$('name').value,loginId:$('loginId').value,password:$('password').value}});
+ token=d.token;localStorage.setItem('ts_token',token);user=d.user;tab='home';load();}
+ catch(e){$('authMsg').innerHTML='<div class="err">'+esc(e.message)+'</div>';}}
+async function logout(){await api('/api/auth/logout',{method:'POST'}).catch(()=>{});
+ token='';localStorage.removeItem('ts_token');user=null;tab='home';load();}
+async function renderAdmin(){const [s,p]=await Promise.all([api('/api/admin/stats'),api('/api/admin/payments')]);
+ $('main').innerHTML=`<h2>🛠 Admin Dashboard</h2><div class="stat">
+ <div><b>${s.users}</b>အသုံးပြုသူ</div><div><b>${s.books}</b>စာအုပ်</div>
+ <div><b>${s.downloads}</b>နားဆင်/ဖတ်ရှု</div><div><b>${s.paidUsers}</b>Paid Unlock</div>
+ <div><b>${s.pendingPayments}</b>စစ်ရန်စောင့်ဆိုင်း</div><div><b>${s.totalIncome.toLocaleString()}</b>ဝင်ငွေ MMK</div></div>
+ <button class="btn" onclick="bookForm()">➕ စာအုပ်အသစ် တင်ရန်</button>
+ <h3>စာအုပ်များ</h3>${books.map(b=>`<div class="card" style="margin:8px 0"><b>${esc(b.title)}</b>
+  <span class="muted">${esc(b.category)} • နားဆင်/ဖတ် ${b.downloads}</span>
+  <div class="row"><button class="btn navy" onclick="bookForm(${b.id})">ပြင်ရန်</button>
+  <button class="btn ghost" onclick="delBook(${b.id})">ဖျက်ရန်</button></div></div>`).join('')}
+ <h3>ငွေပေးချေမှုများ (အလိုအလျောက် Update)</h3>
+ ${p.payments.map(x=>`<div class="card" style="margin:8px 0"><b>${esc(x.userName)}</b> ${esc(x.loginId)}<br>
+  ${x.method} • ${x.amount.toLocaleString()} MMK • <b>${x.status}</b>
+  ${x.receiptUrl?`<br><img src="${x.receiptUrl}?token=${encodeURIComponent(token)}" style="max-width:100%;border-radius:12px">`:''}
+  ${x.status==='pending'?`<div class="row"><button class="btn" onclick="review(${x.id},'approve')">အတည်ပြုရန်</button>
+  <button class="btn ghost" onclick="review(${x.id},'reject')">ပယ်ချရန်</button></div>`:''}</div>`).join('')||'<p class="muted">မရှိသေးပါ။</p>'}`;
+ pollTimer=setInterval(()=>{if(tab==='admin')renderAdmin();},8000);}
+async function review(id,action){await api('/api/admin/payments/'+id+'/'+action,{method:'POST'});renderAdmin();}
+async function delBook(id){if(!confirm('ဖျက်မှာ သေချာလား?'))return;
+ await api('/api/admin/books/'+id,{method:'DELETE'});load();}
+function bookForm(id){const b=books.find(x=>x.id===id)||{};
+ $('sheet').innerHTML=`<h2>${id?'စာအုပ်ပြင်ရန်':'စာအုပ်အသစ် တင်ရန်'}</h2>
+ <div class="field"><label>စာအုပ်အမည် *</label><input id="bTitle" value="${esc(b.title||'')}"></div>
+ <div class="field"><label>စာရေးသူ / ဖတ်သူ</label><input id="bAuthor" value="${esc(b.author||'')}"></div>
+ <div class="field"><label>အခန်း / အပိုင်း</label><input id="bChapter" value="${esc(b.chapter||'')}"></div>
+ <div class="field"><label>ကဏ္ဍ</label><select id="bCat">${categories.map(c=>`<option ${b.category===c?'selected':''}>${c}</option>`).join('')}</select></div>
+ <div class="field"><label>Paid / အခမဲ့</label><select id="bPaid">
+  <option value="auto">ကဏ္ဍအလိုက် အလိုအလျောက်</option><option value="1">Paid (Lock)</option><option value="0">အခမဲ့</option></select></div>
+ <div class="field"><label>အကြောင်းအကျဉ်း</label><textarea id="bDesc">${esc(b.description||'')}</textarea></div>
+ <div class="field"><label>အသံဖိုင် (200MB အထိ)</label><input type="file" id="bAudio" accept="audio/*"></div>
+ <div class="field"><label>စာအုပ် PDF (200MB အထိ)</label><input type="file" id="bPdf" accept="application/pdf"></div>
+ <div class="field"><label>မျက်နှာဖုံးပုံ</label><input type="file" id="bCover" accept="image/*"></div>
+ <div id="bMsg"></div><button class="btn" onclick="saveBook(${id||0})">တင်သွင်းရန်</button>
+ <button class="btn ghost" onclick="closeModal()">ပိတ်ရန်</button>`;
+ $('modal').classList.add('open');}
+function closeModal(){$('modal').classList.remove('open')}
+async function saveBook(id){const fd=new FormData();
+ fd.append('title',$('bTitle').value);fd.append('author',$('bAuthor').value);
+ fd.append('chapter',$('bChapter').value);fd.append('category',$('bCat').value);
+ fd.append('description',$('bDesc').value);
+ if($('bPaid').value!=='auto')fd.append('paid',$('bPaid').value);
+ for(const [k,el] of [['audio','bAudio'],['pdf','bPdf'],['cover','bCover']])
+  if($(el).files[0])fd.append(k,$(el).files[0]);
+ $('bMsg').innerHTML='<div class="ok">တင်နေပါသည်… ဖိုင်ကြီးလျှင် ခဏစောင့်ပါ။</div>';
+ try{await api(id?'/api/admin/books/'+id:'/api/admin/books',{method:id?'PUT':'POST',body:fd});
+  closeModal();await load();tab='admin';render();}
+ catch(e){$('bMsg').innerHTML='<div class="err">'+esc(e.message)+'</div>';}}
+load();
+</script></body></html>
