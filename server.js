@@ -4,6 +4,7 @@ const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { Readable } = require('stream');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = process.env.PORT || 3000;
@@ -20,9 +21,208 @@ const PAYMENT_ACCOUNTS = {
 const PAID_CATEGORIES = ['သရဲ/တစ္ဆေအသံဇာတ်လမ်း', 'ရုပ်ပြစာပေ'];
 const CATEGORIES = [...PAID_CATEGORIES, 'ဝတ္ထုစာပေ', 'အခြားအသံဇာတ်လမ်း'];
 
+// ===== Supabase Storage (optional) =====
+// SUPABASE_URL + SUPABASE_SERVICE_KEY set  => book files / covers / receipts live in
+//   bucket SUPABASE_BUCKET (default 'books', private), and the SQLite DB is backed up
+//   to the same bucket and restored on startup when no local DB exists.
+// Not set => original local-disk behaviour (uploads/ + data/app.db).
+// No extra dependency: uses the Supabase Storage REST API via global fetch (Node >= 18).
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || 'books';
+const SUPABASE_ENABLED = !!(SUPABASE_URL && SUPABASE_SERVICE_KEY);
+// 'proxy' (default): server streams from Supabase, forwarding Range, access check on
+//   every request. 'redirect': 302 to a short-lived signed URL (offloads bandwidth,
+//   but the URL is shareable until it expires). Covers always redirect (they are public).
+const SUPABASE_STREAM_MODE = (process.env.SUPABASE_STREAM_MODE || 'proxy').toLowerCase() === 'redirect' ? 'redirect' : 'proxy';
+const SUPABASE_SIGNED_URL_TTL = Math.max(60, parseInt(process.env.SUPABASE_SIGNED_URL_TTL || '3600', 10) || 3600);
+const DB_BACKUP_ENABLED = SUPABASE_ENABLED && !/^(0|false|no)$/i.test(process.env.SUPABASE_DB_BACKUP || '1');
+const DB_BACKUP_PATH = process.env.SUPABASE_DB_BACKUP_PATH || '_db/app.db';
+const DB_BACKUP_INTERVAL_MS = parseInt(process.env.SUPABASE_DB_BACKUP_INTERVAL_MS || '300000', 10);
+const DB_BACKUP_DEBOUNCE_MS = parseInt(process.env.SUPABASE_DB_BACKUP_DEBOUNCE_MS || '5000', 10);
+const DB_RESTORE_MODE = (process.env.SUPABASE_DB_RESTORE || 'auto').toLowerCase(); // auto | always | never
+const DB_PATH = path.join(DATA_DIR, 'app.db');
+let db = null; // opened in openDb(), after optional Supabase DB restore
+
+function supabaseHeaders(extra) {
+  return Object.assign({ Authorization: 'Bearer ' + SUPABASE_SERVICE_KEY, apikey: SUPABASE_SERVICE_KEY }, extra || {});
+}
+function encodeKey(key) { return String(key).split('/').map(encodeURIComponent).join('/'); }
+function objectUrl(key) {
+  return SUPABASE_URL + '/storage/v1/object/' + encodeURIComponent(SUPABASE_BUCKET) + '/' + encodeKey(key);
+}
+async function supabaseError(res, what) {
+  let body = '';
+  try { body = (await res.text()).slice(0, 300); } catch {}
+  return new Error(what + ' failed: HTTP ' + res.status + (body ? ' ' + body : ''));
+}
+async function ensureSupabaseBucket() {
+  if (!SUPABASE_ENABLED) return;
+  try {
+    const res = await fetch(SUPABASE_URL + '/storage/v1/bucket', {
+      method: 'POST',
+      headers: supabaseHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ id: SUPABASE_BUCKET, name: SUPABASE_BUCKET, public: false, file_size_limit: 200 * 1024 * 1024 }),
+    });
+    if (res.ok) { console.log('Supabase bucket created (private):', SUPABASE_BUCKET); return; }
+    const txt = await res.text().catch(() => '');
+    if (!/already exists|duplicate/i.test(txt))
+      console.warn('Supabase bucket check: HTTP', res.status, txt.slice(0, 200), '(continuing; bucket may already exist)');
+  } catch (e) { console.warn('Supabase bucket check failed (continuing):', e.message); }
+}
+async function supabaseUpload(key, localPath, contentType, cacheControl) {
+  const stat = fs.statSync(localPath);
+  const headers = supabaseHeaders({
+    'Content-Type': contentType || 'application/octet-stream',
+    'Content-Length': String(stat.size),
+    'x-upsert': 'true',
+  });
+  if (cacheControl) headers['Cache-Control'] = cacheControl;
+  const res = await fetch(objectUrl(key), {
+    method: 'POST', headers, body: fs.createReadStream(localPath), duplex: 'half',
+  });
+  if (!res.ok) throw await supabaseError(res, 'Supabase upload ' + key);
+  await res.arrayBuffer().catch(() => {});
+}
+async function supabaseDownloadBuffer(key) {
+  const res = await fetch(objectUrl(key), { headers: supabaseHeaders() });
+  if (!res.ok) throw await supabaseError(res, 'Supabase download ' + key);
+  return Buffer.from(await res.arrayBuffer());
+}
+async function supabaseSignedUrl(key) {
+  const res = await fetch(
+    SUPABASE_URL + '/storage/v1/object/sign/' + encodeURIComponent(SUPABASE_BUCKET) + '/' + encodeKey(key), {
+      method: 'POST',
+      headers: supabaseHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ expiresIn: SUPABASE_SIGNED_URL_TTL }),
+    });
+  if (!res.ok) throw await supabaseError(res, 'Supabase signed URL ' + key);
+  const data = await res.json();
+  const signed = data.signedURL || data.signedUrl;
+  if (!signed) throw new Error('Supabase signed URL: empty response');
+  return signed.startsWith('http') ? signed
+    : SUPABASE_URL + '/storage/v1' + (signed.startsWith('/') ? signed : '/' + signed);
+}
+async function supabaseDelete(keys) {
+  const list = (Array.isArray(keys) ? keys : [keys]).filter(Boolean);
+  if (!SUPABASE_ENABLED || !list.length) return;
+  const res = await fetch(SUPABASE_URL + '/storage/v1/object/' + encodeURIComponent(SUPABASE_BUCKET), {
+    method: 'DELETE',
+    headers: supabaseHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ prefixes: list }),
+  });
+  if (!res.ok) throw await supabaseError(res, 'Supabase delete');
+  await res.arrayBuffer().catch(() => {});
+}
+// Stored DB value: local mode = bare filename in UPLOAD_DIR;
+// Supabase mode = object key, e.g. 'books/1735-ab12.mp3' or 'receipts/1735-cd34.jpg'.
+// Multer always stages to local disk first; persistUpload then moves it to Supabase.
+async function persistUpload(file, prefix) {
+  if (!file) return null;
+  if (!SUPABASE_ENABLED) return file.filename;
+  const key = prefix + '/' + file.filename;
+  await supabaseUpload(key, file.path, mimeFor(file.filename, file.mimetype));
+  fs.unlink(file.path, () => {});
+  return key;
+}
+// Persist several uploads; on any failure, remove the ones that succeeded.
+async function persistUploads(pairs) { // [[file, prefix], ...] -> [storedValue|null, ...]
+  const results = await Promise.allSettled(pairs.map(([f, prefix]) => persistUpload(f, prefix)));
+  const failed = results.find(r => r.status === 'rejected');
+  if (failed) {
+    await Promise.all(results.filter(r => r.status === 'fulfilled' && r.value)
+      .map(r => deleteStoredFile(r.value)));
+    throw failed.reason;
+  }
+  return results.map(r => r.value);
+}
+function cleanupTempUploads(files) {
+  if (!files) return;
+  const list = Array.isArray(files) ? files : Object.values(files).flat();
+  for (const f of list) if (f && f.path) fs.unlink(f.path, () => {});
+}
+async function deleteStoredFile(stored) {
+  if (!stored) return;
+  fs.unlink(path.join(UPLOAD_DIR, path.basename(stored)), () => {});
+  if (SUPABASE_ENABLED && String(stored).includes('/')) {
+    try { await supabaseDelete([stored]); }
+    catch (e) { console.warn('Supabase delete failed for', stored, '-', e.message); }
+  }
+}
+async function getStoredBuffer(stored) {
+  const localPath = path.join(UPLOAD_DIR, path.basename(stored));
+  if (fs.existsSync(localPath))
+    return { buf: fs.readFileSync(localPath), mtimeMs: fs.statSync(localPath).mtimeMs };
+  if (SUPABASE_ENABLED) return { buf: await supabaseDownloadBuffer(stored), mtimeMs: null };
+  throw new Error('file not found: ' + stored);
+}
+
+// ---- SQLite DB backup / restore via Supabase Storage ----
+// Backup: consistent snapshot via VACUUM INTO, uploaded to DB_BACKUP_PATH.
+//   Triggered (debounced) after mutating API calls, periodically, and on SIGTERM/SIGINT.
+// Restore: on startup, only when the local DB is missing/empty (ephemeral disk),
+//   unless SUPABASE_DB_RESTORE=always. 'never' disables restore.
+let dbBackupInFlight = false, dbBackupQueued = false, dbBackupTimer = null;
+async function backupDb(reason) {
+  if (!DB_BACKUP_ENABLED || !db) return false;
+  if (dbBackupInFlight) { dbBackupQueued = true; return false; }
+  dbBackupInFlight = true;
+  const tmp = path.join(DATA_DIR, '.app-backup-' + process.pid + '.db');
+  try {
+    fs.rmSync(tmp, { force: true });
+    db.exec("VACUUM INTO '" + tmp.replace(/'/g, "''") + "'");
+    await supabaseUpload(DB_BACKUP_PATH, tmp, 'application/octet-stream', 'no-cache');
+    console.log('DB backed up to Supabase Storage:', DB_BACKUP_PATH, reason ? '(' + reason + ')' : '');
+    return true;
+  } catch (e) {
+    console.warn('DB backup to Supabase failed:', e.message);
+    return false;
+  } finally {
+    fs.rmSync(tmp, { force: true });
+    dbBackupInFlight = false;
+    if (dbBackupQueued) { dbBackupQueued = false; setTimeout(() => backupDb('queued'), 1000).unref(); }
+  }
+}
+function markDbDirty() {
+  if (!DB_BACKUP_ENABLED) return;
+  if (dbBackupTimer) clearTimeout(dbBackupTimer);
+  dbBackupTimer = setTimeout(() => { dbBackupTimer = null; backupDb('change'); },
+    Math.max(0, DB_BACKUP_DEBOUNCE_MS));
+  if (dbBackupTimer.unref) dbBackupTimer.unref();
+}
+async function restoreDbIfNeeded() {
+  if (!DB_BACKUP_ENABLED || DB_RESTORE_MODE === 'never') return;
+  const localExists = fs.existsSync(DB_PATH) && fs.statSync(DB_PATH).size > 0;
+  if (localExists && DB_RESTORE_MODE !== 'always') {
+    console.log('Local DB exists; skipping Supabase DB restore (SUPABASE_DB_RESTORE=always to force).');
+    return;
+  }
+  let buf;
+  try { buf = await supabaseDownloadBuffer(DB_BACKUP_PATH); }
+  catch (e) {
+    console.log('No Supabase DB backup restored (' + e.message + '); starting with local/fresh DB.');
+    return;
+  }
+  if (!buf || buf.length < 100 || buf.toString('latin1', 0, 15) !== 'SQLite format 3') {
+    console.warn('Supabase DB backup is not a valid SQLite file; ignoring it.');
+    return;
+  }
+  if (localExists) {
+    const keep = DB_PATH + '.pre-restore-' + Date.now();
+    fs.renameSync(DB_PATH, keep);
+    console.log('Previous local DB kept as', keep);
+  }
+  for (const suf of ['-wal', '-shm', '-journal']) fs.rmSync(DB_PATH + suf, { force: true });
+  const tmp = DB_PATH + '.restore-tmp';
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, DB_PATH);
+  console.log('DB restored from Supabase Storage:', DB_BACKUP_PATH, '(' + buf.length + ' bytes)');
+}
+
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-const db = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
+function openDb() {
+  db = new DatabaseSync(DB_PATH);
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, login_id TEXT UNIQUE NOT NULL,
@@ -51,6 +251,8 @@ CREATE TABLE IF NOT EXISTS download_events(
 // Migration: receipt original filename/mime (any file type)
 for (const col of ['receipt_name TEXT','receipt_mime TEXT']) {
   try { db.exec('ALTER TABLE payments ADD COLUMN ' + col); } catch {}
+}
+  seedAdmin();
 }
 function hashPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -95,14 +297,14 @@ function publicUser(u) {
     unlocked: hasAccess(u) };
 }
 // seed admin
-(function seedAdmin() {
+function seedAdmin() {
   const existing = db.prepare('SELECT * FROM users WHERE login_id=?').get(ADMIN_EMAIL);
   if (!existing) {
     db.prepare('INSERT INTO users(name,login_id,pass_hash,is_admin,unlock_until,created_at) VALUES(?,?,?,?,?,?)')
       .run('Admin', ADMIN_EMAIL, hashPassword(ADMIN_PASSWORD), 1, now() + 100 * 365 * 864e5, now());
     console.log('Admin account created:', ADMIN_EMAIL);
   }
-})();
+}
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
@@ -128,6 +330,12 @@ function requireAdmin(req, res, next) {
   next();
 }
 app.use('/api', auth);
+// Any successful mutating API call schedules a (debounced) DB backup to Supabase.
+app.use('/api', (req, res, next) => {
+  if (DB_BACKUP_ENABLED && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method))
+    res.on('finish', () => { if (res.statusCode < 400) markDbDirty(); });
+  next();
+});
 
 function makeSession(userId) {
   const token = crypto.randomBytes(32).toString('hex');
@@ -189,44 +397,72 @@ const upload = multer({
 const bookUpload = upload.fields([
   { name: 'audio', maxCount: 1 }, { name: 'pdf', maxCount: 1 }, { name: 'cover', maxCount: 1 },
 ]);
-app.post('/api/admin/books', requireAdmin, bookUpload, (req, res) => {
-  const { title, author, chapter, description, category } = req.body;
-  if (!title || !CATEGORIES.includes(category))
-    return res.status(400).json({ error: 'စာအုပ်အမည်နှင့် ကဏ္ဍ လိုအပ်ပါသည်။' });
-  const paid = req.body.paid !== undefined ? (req.body.paid === '1' || req.body.paid === 'true' ? 1 : 0)
-    : (PAID_CATEGORIES.includes(category) ? 1 : 0);
-  const f = req.files || {};
-  const info = db.prepare(`INSERT INTO books(title,author,chapter,description,category,paid,
-    audio_file,audio_name,pdf_file,pdf_name,cover_file,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(title, author || '', chapter || '', description || '', category, paid,
-      f.audio ? f.audio[0].filename : null, f.audio ? f.audio[0].originalname : null,
-      f.pdf ? f.pdf[0].filename : null, f.pdf ? f.pdf[0].originalname : null,
-      f.cover ? f.cover[0].filename : null, now());
-  const b = db.prepare('SELECT * FROM books WHERE id=?').get(info.lastInsertRowid);
-  res.json({ book: bookRow(b, req.user) });
+app.post('/api/admin/books', requireAdmin, bookUpload, async (req, res, next) => {
+  let inserted = false;
+  try {
+    const { title, author, chapter, description, category } = req.body;
+    if (!title || !CATEGORIES.includes(category)) {
+      cleanupTempUploads(req.files);
+      return res.status(400).json({ error: 'စာအုပ်အမည်နှင့် ကဏ္ဍ လိုအပ်ပါသည်။' });
+    }
+    const paid = req.body.paid !== undefined ? (req.body.paid === '1' || req.body.paid === 'true' ? 1 : 0)
+      : (PAID_CATEGORIES.includes(category) ? 1 : 0);
+    const f = req.files || {};
+    const [audioFile, pdfFile, coverFile] = await persistUploads([
+      [f.audio && f.audio[0], 'books'],
+      [f.pdf && f.pdf[0], 'books'],
+      [f.cover && f.cover[0], 'books'],
+    ]);
+    const info = db.prepare(`INSERT INTO books(title,author,chapter,description,category,paid,
+      audio_file,audio_name,pdf_file,pdf_name,cover_file,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(title, author || '', chapter || '', description || '', category, paid,
+        audioFile, f.audio ? f.audio[0].originalname : null,
+        pdfFile, f.pdf ? f.pdf[0].originalname : null,
+        coverFile, now());
+    inserted = true;
+    const b = db.prepare('SELECT * FROM books WHERE id=?').get(info.lastInsertRowid);
+    res.json({ book: bookRow(b, req.user) });
+  } catch (e) {
+    if (!inserted) cleanupTempUploads(req.files);
+    next(e);
+  }
 });
-app.put('/api/admin/books/:id', requireAdmin, bookUpload, (req, res) => {
-  const b = db.prepare('SELECT * FROM books WHERE id=?').get(req.params.id);
-  if (!b) return res.status(404).json({ error: 'စာအုပ် မတွေ့ပါ။' });
-  const f = req.files || {};
-  const paid = req.body.paid !== undefined ? (req.body.paid === '1' || req.body.paid === 'true' ? 1 : 0) : b.paid;
-  db.prepare(`UPDATE books SET title=?,author=?,chapter=?,description=?,category=?,paid=?,
-    audio_file=?,audio_name=?,pdf_file=?,pdf_name=?,cover_file=? WHERE id=?`)
-    .run(req.body.title || b.title, req.body.author ?? b.author, req.body.chapter ?? b.chapter,
-      req.body.description ?? b.description, req.body.category || b.category, paid,
-      f.audio ? f.audio[0].filename : b.audio_file, f.audio ? f.audio[0].originalname : b.audio_name,
-      f.pdf ? f.pdf[0].filename : b.pdf_file, f.pdf ? f.pdf[0].originalname : b.pdf_name,
-      f.cover ? f.cover[0].filename : b.cover_file, b.id);
-  res.json({ book: bookRow(db.prepare('SELECT * FROM books WHERE id=?').get(b.id), req.user) });
+app.put('/api/admin/books/:id', requireAdmin, bookUpload, async (req, res, next) => {
+  try {
+    const b = db.prepare('SELECT * FROM books WHERE id=?').get(req.params.id);
+    if (!b) { cleanupTempUploads(req.files); return res.status(404).json({ error: 'စာအုပ် မတွေ့ပါ။' }); }
+    const f = req.files || {};
+    const paid = req.body.paid !== undefined ? (req.body.paid === '1' || req.body.paid === 'true' ? 1 : 0) : b.paid;
+    const [audioFile, pdfFile, coverFile] = await persistUploads([
+      [f.audio && f.audio[0], 'books'],
+      [f.pdf && f.pdf[0], 'books'],
+      [f.cover && f.cover[0], 'books'],
+    ]);
+    db.prepare(`UPDATE books SET title=?,author=?,chapter=?,description=?,category=?,paid=?,
+      audio_file=?,audio_name=?,pdf_file=?,pdf_name=?,cover_file=? WHERE id=?`)
+      .run(req.body.title || b.title, req.body.author ?? b.author, req.body.chapter ?? b.chapter,
+        req.body.description ?? b.description, req.body.category || b.category, paid,
+        audioFile || b.audio_file, f.audio ? f.audio[0].originalname : b.audio_name,
+        pdfFile || b.pdf_file, f.pdf ? f.pdf[0].originalname : b.pdf_name,
+        coverFile || b.cover_file, b.id);
+    // Remove replaced files from local disk / Supabase Storage.
+    const replaced = [];
+    if (audioFile && b.audio_file) replaced.push(b.audio_file);
+    if (pdfFile && b.pdf_file) replaced.push(b.pdf_file);
+    if (coverFile && b.cover_file) replaced.push(b.cover_file);
+    await Promise.all(replaced.map(v => deleteStoredFile(v)));
+    res.json({ book: bookRow(db.prepare('SELECT * FROM books WHERE id=?').get(b.id), req.user) });
+  } catch (e) { cleanupTempUploads(req.files); next(e); }
 });
-app.delete('/api/admin/books/:id', requireAdmin, (req, res) => {
-  const b = db.prepare('SELECT * FROM books WHERE id=?').get(req.params.id);
-  if (!b) return res.status(404).json({ error: 'စာအုပ် မတွေ့ပါ။' });
-  for (const f of [b.audio_file, b.pdf_file, b.cover_file])
-    if (f) fs.unlink(path.join(UPLOAD_DIR, f), () => {});
-  db.prepare('DELETE FROM books WHERE id=?').run(b.id);
-  db.prepare('DELETE FROM library WHERE book_id=?').run(b.id);
-  res.json({ ok: true });
+app.delete('/api/admin/books/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const b = db.prepare('SELECT * FROM books WHERE id=?').get(req.params.id);
+    if (!b) return res.status(404).json({ error: 'စာအုပ် မတွေ့ပါ။' });
+    await Promise.all([b.audio_file, b.pdf_file, b.cover_file].map(v => deleteStoredFile(v)));
+    db.prepare('DELETE FROM books WHERE id=?').run(b.id);
+    db.prepare('DELETE FROM library WHERE book_id=?').run(b.id);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
 });
 
 // Range streaming with access check
@@ -241,9 +477,7 @@ const MIME = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '
 function mimeFor(filename, storedMime) {
   return MIME[path.extname(filename || '').toLowerCase()] || storedMime || 'application/octet-stream';
 }
-function streamFile(req, res, filename, downloadName, storedMime) {
-  const filePath = path.join(UPLOAD_DIR, path.basename(filename));
-  if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'ဖိုင် မတွေ့ပါ။' });
+function streamLocalFile(req, res, filePath, filename, downloadName, storedMime) {
   const stat = fs.statSync(filePath);
   const type = mimeFor(filename, storedMime);
   const range = req.headers.range;
@@ -254,8 +488,8 @@ function streamFile(req, res, filename, downloadName, storedMime) {
   res.setHeader('Content-Disposition', "inline; filename*=UTF-8''" + encodeURIComponent(dispName));
   if (range) {
     const m = /bytes=(\d*)-(\d*)/.exec(range);
-    let start = m[1] ? parseInt(m[1], 10) : 0;
-    let end = m[2] ? parseInt(m[2], 10) : stat.size - 1;
+    let start = m && m[1] ? parseInt(m[1], 10) : 0;
+    let end = m && m[2] ? parseInt(m[2], 10) : stat.size - 1;
     if (start > end || start >= stat.size) { res.status(416).setHeader('Content-Range', 'bytes */' + stat.size); return res.end(); }
     end = Math.min(end, stat.size - 1);
     res.status(206);
@@ -267,27 +501,91 @@ function streamFile(req, res, filename, downloadName, storedMime) {
     fs.createReadStream(filePath).pipe(res);
   }
 }
-app.get('/api/books/:id/cover', (req, res) => {
-  const b = db.prepare('SELECT * FROM books WHERE id=?').get(req.params.id);
-  if (!b || !b.cover_file) return res.status(404).end();
-  streamFile(req, res, b.cover_file);
-});
-app.get('/api/books/:id/:kind(audio|pdf)', (req, res) => {
-  const b = db.prepare('SELECT * FROM books WHERE id=?').get(req.params.id);
-  if (!b) return res.status(404).json({ error: 'စာအုပ် မတွေ့ပါ။' });
-  const file = req.params.kind === 'audio' ? b.audio_file : b.pdf_file;
-  if (!file) return res.status(404).json({ error: 'ဖိုင် မရှိပါ။' });
-  if (b.paid && !hasAccess(req.user))
-    return res.status(403).json({ error: 'ဒီကဏ္ဍကို Unlock လုပ်ရန် လိုအပ်ပါသည်။ (၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် ကုန်သွားပါပြီ သို့မဟုတ် အကောင့်မဝင်ရသေးပါ)' });
-  const isThumb = req.query.thumb === '1' || req.query.preview === '1';
-  if (!isThumb && (!req.headers.range || /^bytes=0-/.test(req.headers.range))) {
-    db.prepare('UPDATE books SET downloads=downloads+1 WHERE id=?').run(b.id);
-    db.prepare('INSERT INTO download_events(user_id,book_id,kind,created_at) VALUES(?,?,?,?)')
-      .run(req.user ? req.user.id : null, b.id, req.params.kind, now());
-    if (req.user) db.prepare(`INSERT INTO library(user_id,book_id,last_at) VALUES(?,?,?)
-      ON CONFLICT(user_id,book_id) DO UPDATE SET last_at=excluded.last_at`).run(req.user.id, b.id, now());
+// Serve a stored file from local disk if present, else from Supabase Storage:
+// signed-URL redirect (covers, or SUPABASE_STREAM_MODE=redirect) or Range proxy.
+async function streamStoredFile(req, res, stored, downloadName, storedMime, opts) {
+  opts = opts || {};
+  const localPath = path.join(UPLOAD_DIR, path.basename(stored));
+  if (fs.existsSync(localPath))
+    return streamLocalFile(req, res, localPath, stored, downloadName, storedMime);
+  if (!SUPABASE_ENABLED)
+    return res.status(404).json({ error: 'ဖိုင် မတွေ့ပါ။' });
+  if (SUPABASE_STREAM_MODE === 'redirect' || opts.redirect) {
+    try {
+      const url = await supabaseSignedUrl(stored);
+      res.setHeader('Cache-Control', opts.public ? 'public, max-age=3600' : 'private, no-store');
+      return res.redirect(302, url);
+    } catch (e) {
+      console.warn('Signed URL failed for', stored, '-', e.message, '(falling back to proxy)');
+    }
   }
-  streamFile(req, res, file, req.params.kind === 'audio' ? b.audio_name : b.pdf_name);
+  // Proxy: forward Range so audio seeking / PDF partial loading keep working.
+  // Bare legacy names (pre-Supabase rows not yet migrated) also try known prefixes.
+  const candidates = String(stored).includes('/') ? [stored]
+    : [stored, 'books/' + stored, 'receipts/' + stored];
+  const ac = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+  let upstream = null;
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const headers = supabaseHeaders();
+    if (req.headers.range) headers.Range = req.headers.range;
+    if (req.headers['if-range']) headers['If-Range'] = req.headers['if-range'];
+    upstream = await fetch(objectUrl(candidates[idx]), { headers, signal: ac.signal });
+    if (upstream.status !== 404 || idx === candidates.length - 1) break;
+    await upstream.arrayBuffer().catch(() => {});
+  }
+  if (upstream.status === 416) {
+    const cr = upstream.headers.get('content-range');
+    if (cr) res.setHeader('Content-Range', cr);
+    await upstream.arrayBuffer().catch(() => {});
+    return res.status(416).end();
+  }
+  if (!upstream.ok) {
+    const status = upstream.status === 404 ? 404 : 502;
+    await upstream.arrayBuffer().catch(() => {});
+    return res.status(status).json({ error: status === 404 ? 'ဖိုင် မတွေ့ပါ။' : 'Storage မှ ဖိုင်ယူ၍ မရပါ။' });
+  }
+  res.status(upstream.status); // 200 or 206
+  res.setHeader('Content-Type', mimeFor(stored, storedMime));
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', opts.public ? 'public, max-age=3600' : 'private, no-store');
+  const dispName = downloadName || path.basename(stored);
+  res.setHeader('Content-Disposition', "inline; filename*=UTF-8''" + encodeURIComponent(dispName));
+  for (const h of ['content-length', 'content-range', 'etag', 'last-modified']) {
+    const v = upstream.headers.get(h);
+    if (v) res.setHeader(h, v);
+  }
+  if (!upstream.body) return res.end();
+  Readable.fromWeb(upstream.body)
+    .on('error', () => { try { res.destroy(); } catch {} })
+    .pipe(res);
+}
+app.get('/api/books/:id/cover', async (req, res, next) => {
+  try {
+    const b = db.prepare('SELECT * FROM books WHERE id=?').get(req.params.id);
+    if (!b || !b.cover_file) return res.status(404).end();
+    await streamStoredFile(req, res, b.cover_file, null, null, { redirect: true, public: true });
+  } catch (e) { if (!res.headersSent) next(e); }
+});
+app.get('/api/books/:id/:kind(audio|pdf)', async (req, res, next) => {
+  try {
+    const b = db.prepare('SELECT * FROM books WHERE id=?').get(req.params.id);
+    if (!b) return res.status(404).json({ error: 'စာအုပ် မတွေ့ပါ။' });
+    const file = req.params.kind === 'audio' ? b.audio_file : b.pdf_file;
+    if (!file) return res.status(404).json({ error: 'ဖိုင် မရှိပါ။' });
+    if (b.paid && !hasAccess(req.user))
+      return res.status(403).json({ error: 'ဒီကဏ္ဍကို Unlock လုပ်ရန် လိုအပ်ပါသည်။ (၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် ကုန်သွားပါပြီ သို့မဟုတ် အကောင့်မဝင်ရသေးပါ)' });
+    const isThumb = req.query.thumb === '1' || req.query.preview === '1';
+    if (!isThumb && (!req.headers.range || /^bytes=0-/.test(req.headers.range))) {
+      db.prepare('UPDATE books SET downloads=downloads+1 WHERE id=?').run(b.id);
+      db.prepare('INSERT INTO download_events(user_id,book_id,kind,created_at) VALUES(?,?,?,?)')
+        .run(req.user ? req.user.id : null, b.id, req.params.kind, now());
+      if (req.user) db.prepare(`INSERT INTO library(user_id,book_id,last_at) VALUES(?,?,?)
+        ON CONFLICT(user_id,book_id) DO UPDATE SET last_at=excluded.last_at`).run(req.user.id, b.id, now());
+    }
+    await streamStoredFile(req, res, file, req.params.kind === 'audio' ? b.audio_name : b.pdf_name);
+  } catch (e) { if (!res.headersSent) next(e); }
 });
 
 // Library
@@ -321,30 +619,48 @@ function grantMonth(userId) {
   db.prepare('UPDATE users SET unlock_until=? WHERE id=?').run(until, userId);
   return until;
 }
-app.post('/api/payments', requireAuth, upload.single('receipt'), async (req, res) => {
-  const method = req.body.method;
-  if (!PAYMENT_ACCOUNTS[method]) return res.status(400).json({ error: 'WavePay သို့မဟုတ် KBZPay ရွေးပါ။' });
-  if (!req.file) return res.status(400).json({ error: 'ပြေစာဖိုင် တင်ပေးပါ။' });
-  const buf = fs.readFileSync(req.file.path);
-  const hash = crypto.createHash('sha256').update(buf).digest('hex');
-  const dup = db.prepare("SELECT id FROM payments WHERE receipt_hash=? AND status!='rejected'").get(hash);
-  if (dup) return res.status(409).json({ error: 'ဒီပြေစာကို သုံးပြီးသားပါ။ ပြေစာအသစ် တင်ပေးပါ။' });
-  const isImage = /^image\//.test(req.file.mimetype || '') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(req.file.originalname || '');
-  const text = isImage ? await ocrReceipt(req.file.path) : '';
-  const flat = text.replace(/[\s,]/g, '').toLowerCase();
-  const nameOk = flat.includes('nayzinlatt');
-  const amountOk = flat.includes('5000');
-  let status = 'pending', note = 'ပိုင်ရှင် စစ်ဆေးရန် စောင့်ဆိုင်းနေပါသည်။';
-  const info = db.prepare(`INSERT INTO payments(user_id,method,amount,receipt_file,receipt_hash,ocr_text,status,note,created_at,receipt_name,receipt_mime)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, method, PRICE_MMK, req.file.filename, hash, text.slice(0, 2000), status, note, now(),
-      req.file.originalname || req.file.filename, req.file.mimetype || mimeFor(req.file.filename));
-  if (nameOk && amountOk) {
-    status = 'approved'; note = 'အလိုအလျောက် စစ်ဆေးအောင်မြင်ပါသည်။';
-    db.prepare('UPDATE payments SET status=?,note=?,reviewed_at=? WHERE id=?').run(status, note, now(), info.lastInsertRowid);
-    grantMonth(req.user.id);
+app.post('/api/payments', requireAuth, upload.single('receipt'), async (req, res, next) => {
+  let persisted = false;
+  try {
+    const method = req.body.method;
+    if (!PAYMENT_ACCOUNTS[method]) {
+      cleanupTempUploads(req.file ? [req.file] : []);
+      return res.status(400).json({ error: 'WavePay သို့မဟုတ် KBZPay ရွေးပါ။' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'ပြေစာဖိုင် တင်ပေးပါ။' });
+    // Hash + OCR run on the local staging file before it is moved to Supabase.
+    const buf = fs.readFileSync(req.file.path);
+    const hash = crypto.createHash('sha256').update(buf).digest('hex');
+    const dup = db.prepare("SELECT id FROM payments WHERE receipt_hash=? AND status!='rejected'").get(hash);
+    if (dup) {
+      cleanupTempUploads([req.file]);
+      return res.status(409).json({ error: 'ဒီပြေစာကို သုံးပြီးသားပါ။ ပြေစာအသစ် တင်ပေးပါ။' });
+    }
+    const isImage = /^image\//.test(req.file.mimetype || '') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(req.file.originalname || '');
+    const text = isImage ? await ocrReceipt(req.file.path) : '';
+    const flat = text.replace(/[\s,]/g, '').toLowerCase();
+    const nameOk = flat.includes('nayzinlatt');
+    const amountOk = flat.includes('5000');
+    let status = 'pending', note = 'ပိုင်ရှင် စစ်ဆေးရန် စောင့်ဆိုင်းနေပါသည်။';
+    const receiptFile = await persistUpload(req.file, 'receipts');
+    persisted = true;
+    let info;
+    try {
+      info = db.prepare(`INSERT INTO payments(user_id,method,amount,receipt_file,receipt_hash,ocr_text,status,note,created_at,receipt_name,receipt_mime)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(req.user.id, method, PRICE_MMK, receiptFile, hash, text.slice(0, 2000), status, note, now(),
+          req.file.originalname || req.file.filename, req.file.mimetype || mimeFor(req.file.filename));
+    } catch (e) { await deleteStoredFile(receiptFile); throw e; }
+    if (nameOk && amountOk) {
+      status = 'approved'; note = 'အလိုအလျောက် စစ်ဆေးအောင်မြင်ပါသည်။';
+      db.prepare('UPDATE payments SET status=?,note=?,reviewed_at=? WHERE id=?').run(status, note, now(), info.lastInsertRowid);
+      grantMonth(req.user.id);
+    }
+    const user = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
+    res.json({ status, note, user: publicUser(user) });
+  } catch (e) {
+    if (!persisted && req.file) cleanupTempUploads([req.file]);
+    next(e);
   }
-  const user = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
-  res.json({ status, note, user: publicUser(user) });
 });
 app.get('/api/my/payments', requireAuth, (req, res) => {
   const rows = db.prepare('SELECT id,method,amount,status,note,created_at FROM payments WHERE user_id=? ORDER BY created_at DESC').all(req.user.id);
@@ -365,10 +681,12 @@ app.get('/api/admin/payments', requireAdmin, (req, res) => {
       receiptUrl: p.receipt_file ? '/api/admin/payments/' + p.id + '/receipt' : null };
   }) });
 });
-app.get('/api/admin/payments/:id/receipt', requireAdmin, (req, res) => {
-  const p = db.prepare('SELECT * FROM payments WHERE id=?').get(req.params.id);
-  if (!p || !p.receipt_file) return res.status(404).end();
-  streamFile(req, res, p.receipt_file, p.receipt_name || p.receipt_file, p.receipt_mime);
+app.get('/api/admin/payments/:id/receipt', requireAdmin, async (req, res, next) => {
+  try {
+    const p = db.prepare('SELECT * FROM payments WHERE id=?').get(req.params.id);
+    if (!p || !p.receipt_file) return res.status(404).end();
+    await streamStoredFile(req, res, p.receipt_file, p.receipt_name || p.receipt_file, p.receipt_mime);
+  } catch (e) { if (!res.headersSent) next(e); }
 });
 app.post('/api/admin/payments/:id/:action(approve|reject)', requireAdmin, (req, res) => {
   const p = db.prepare('SELECT * FROM payments WHERE id=?').get(req.params.id);
@@ -463,37 +781,41 @@ async function checkReceiptHeuristic(p) {
   const meta = { receiptName: p.receipt_name || p.receipt_file || null, receiptMime: p.receipt_mime || null,
     fileSize: null, format: null, width: null, height: null, exif: false, exifSoftware: null, exifDateTime: null };
 
-  // 1) ဖိုင်ရှိမရှိ + metadata + hash
+  // 1) ဖိုင်ရှိမရှိ + metadata + hash (local disk သို့မဟုတ် Supabase Storage မှ ဖတ်သည်)
   let buf = null;
-  const filePath = p.receipt_file ? path.join(UPLOAD_DIR, path.basename(p.receipt_file)) : null;
-  if (!filePath || !fs.existsSync(filePath)) {
+  if (!p.receipt_file) {
     add('ပြေစာဖိုင်', 'bad', 'Server တွင် ပြေစာဖိုင် မတွေ့ပါ။ စစ်ဆေး၍ မရပါ။', 60);
   } else {
-    buf = fs.readFileSync(filePath);
-    const stat = fs.statSync(filePath);
-    meta.fileSize = stat.size;
-    meta.fileModifiedAt = stat.mtimeMs;
-    const hash = crypto.createHash('sha256').update(buf).digest('hex');
-    meta.sha256 = hash;
-    if (p.receipt_hash && p.receipt_hash !== hash)
-      add('ဖိုင် Hash (SHA-256)', 'bad', 'တင်သွင်းစဉ်က hash နှင့် ယခု ဖိုင် hash မတူပါ။ ဖိုင် ပြောင်းလဲထားနိုင်ပါသည်။', 40);
-    else
-      add('ဖိုင် Hash (SHA-256)', 'ok', 'တင်သွင်းစဉ်က hash နှင့် ကိုက်ညီပါသည်။');
-    // ထပ်နေသော ပြေစာ
-    const dups = db.prepare('SELECT id,user_id,status,created_at FROM payments WHERE receipt_hash=? AND id<>?')
-      .all(p.receipt_hash || hash, p.id);
-    if (dups.length) {
-      const serious = dups.some(d => d.status !== 'rejected');
-      add('ပြေစာ ထပ်သုံးမှု', 'bad',
-        `ဒီပြေစာဖိုင်အတိအကျကို အခြားငွေပေးချေမှု ${dups.length} ခု (ID: ${dups.map(d => '#' + d.id).join(', ')}) တွင် သုံးထားပါသည်။`,
-        serious ? 50 : 25);
-    } else {
-      add('ပြေစာ ထပ်သုံးမှု', 'ok', 'ဒီပြေစာဖိုင်ကို အခြားငွေပေးချေမှုတွင် သုံးထားခြင်း မတွေ့ပါ။');
+    try {
+      const got = await getStoredBuffer(p.receipt_file);
+      buf = got.buf;
+      meta.fileSize = buf.length;
+      if (got.mtimeMs) meta.fileModifiedAt = got.mtimeMs;
+      const hash = crypto.createHash('sha256').update(buf).digest('hex');
+      meta.sha256 = hash;
+      if (p.receipt_hash && p.receipt_hash !== hash)
+        add('ဖိုင် Hash (SHA-256)', 'bad', 'တင်သွင်းစဉ်က hash နှင့် ယခု ဖိုင် hash မတူပါ။ ဖိုင် ပြောင်းလဲထားနိုင်ပါသည်။', 40);
+      else
+        add('ဖိုင် Hash (SHA-256)', 'ok', 'တင်သွင်းစဉ်က hash နှင့် ကိုက်ညီပါသည်။');
+      // ထပ်နေသော ပြေစာ
+      const dups = db.prepare('SELECT id,user_id,status,created_at FROM payments WHERE receipt_hash=? AND id<>?')
+        .all(p.receipt_hash || hash, p.id);
+      if (dups.length) {
+        const serious = dups.some(d => d.status !== 'rejected');
+        add('ပြေစာ ထပ်သုံးမှု', 'bad',
+          `ဒီပြေစာဖိုင်အတိအကျကို အခြားငွေပေးချေမှု ${dups.length} ခု (ID: ${dups.map(d => '#' + d.id).join(', ')}) တွင် သုံးထားပါသည်။`,
+          serious ? 50 : 25);
+      } else {
+        add('ပြေစာ ထပ်သုံးမှု', 'ok', 'ဒီပြေစာဖိုင်ကို အခြားငွေပေးချေမှုတွင် သုံးထားခြင်း မတွေ့ပါ။');
+      }
+      if (buf.length < 3000) add('ဖိုင်အရွယ်', 'bad', `ဖိုင်အရွယ် အလွန်သေးပါသည် (${buf.length} bytes)။ Screenshot အစစ် မဖြစ်နိုင်ပါ။`, 20);
+      else if (buf.length < 10000) add('ဖိုင်အရွယ်', 'warn', `ဖိုင်အရွယ် သေးပါသည် (${(buf.length / 1024).toFixed(1)} KB)။ ဖိချုံ့ထားခြင်း/ဖြတ်ထားခြင်း ဖြစ်နိုင်ပါသည်။`, 10);
+      else if (buf.length > 15 * 1024 * 1024) add('ဖိုင်အရွယ်', 'warn', `ဖိုင်အရွယ် ကြီးပါသည် (${(buf.length / 1048576).toFixed(1)} MB)။`, 5);
+      else add('ဖိုင်အရွယ်', 'ok', `ဖိုင်အရွယ် ${(buf.length / 1024).toFixed(1)} KB — ပုံမှန်အတိုင်းအတာ ဖြစ်ပါသည်။`);
+    } catch (e) {
+      buf = null;
+      add('ပြေစာဖိုင်', 'bad', 'Server တွင် ပြေစာဖိုင် မတွေ့ပါ။ စစ်ဆေး၍ မရပါ။', 60);
     }
-    if (stat.size < 3000) add('ဖိုင်အရွယ်', 'bad', `ဖိုင်အရွယ် အလွန်သေးပါသည် (${stat.size} bytes)။ Screenshot အစစ် မဖြစ်နိုင်ပါ။`, 20);
-    else if (stat.size < 10000) add('ဖိုင်အရွယ်', 'warn', `ဖိုင်အရွယ် သေးပါသည် (${(stat.size / 1024).toFixed(1)} KB)။ ဖိချုံ့ထားခြင်း/ဖြတ်ထားခြင်း ဖြစ်နိုင်ပါသည်။`, 10);
-    else if (stat.size > 15 * 1024 * 1024) add('ဖိုင်အရွယ်', 'warn', `ဖိုင်အရွယ် ကြီးပါသည် (${(stat.size / 1048576).toFixed(1)} MB)။`, 5);
-    else add('ဖိုင်အရွယ်', 'ok', `ဖိုင်အရွယ် ${(stat.size / 1024).toFixed(1)} KB — ပုံမှန်အတိုင်းအတာ ဖြစ်ပါသည်။`);
   }
 
   // 2) ပုံအမျိုးအစား / အရွယ်အစား / EXIF
@@ -538,7 +860,9 @@ async function checkReceiptHeuristic(p) {
   // 3) OCR စာသား စစ်ဆေးချက် (သိမ်းထားသော OCR; မရှိလျှင် ထပ်မံ ကြိုးစားသည်)
   let ocr = p.ocr_text || '';
   if (!ocr && buf && img.format && img.format !== 'pdf') {
-    try { ocr = await ocrReceipt(filePath); } catch {}
+    const ocrTmp = path.join(UPLOAD_DIR, '.ocr-' + process.pid + '-' + crypto.randomBytes(4).toString('hex') + (ext ? '.' + ext : ''));
+    try { fs.writeFileSync(ocrTmp, buf); ocr = await ocrReceipt(ocrTmp); } catch {}
+    fs.rmSync(ocrTmp, { force: true });
     if (ocr) db.prepare('UPDATE payments SET ocr_text=? WHERE id=?').run(ocr.slice(0, 2000), p.id);
   }
   const ocrEn = mmDigitsToEn(ocr);
@@ -658,11 +982,72 @@ app.get('/api/admin/stats', requireAdmin, (req, res) => {
     perBook: db.prepare('SELECT id,title,category,downloads FROM books ORDER BY downloads DESC LIMIT 50').all(),
   });
 });
-app.get('/api/health', (req, res) => res.json({ ok: true, app: 'သုတစာပေ' }));
+app.get('/api/health', (req, res) => res.json({
+  ok: true, app: 'သုတစာပေ',
+  storage: SUPABASE_ENABLED ? 'supabase' : 'local',
+  dbBackup: DB_BACKUP_ENABLED,
+}));
 app.use((err, req, res, next) => {
   if (err && err.code === 'LIMIT_FILE_SIZE')
     return res.status(413).json({ error: 'ဖိုင်အရွယ် 200MB ထက် ကျော်နေပါသည်။' });
   console.error(err);
-  res.status(500).json({ error: 'Server အမှား ဖြစ်သွားပါသည်။ ထပ်ကြိုးစားပါ။' });
+  if (!res.headersSent) res.status(500).json({ error: 'Server အမှား ဖြစ်သွားပါသည်။ ထပ်ကြိုးစားပါ။' });
 });
-app.listen(PORT, () => console.log('သုတစာပေ server listening on port', PORT));
+
+// One-time migration: legacy rows pointing at bare local filenames are uploaded to
+// Supabase (books/…, receipts/…) and their DB values updated to object keys.
+// Runs in the background; local copies are served until each file is migrated.
+async function migrateLocalFilesToSupabase() {
+  if (!SUPABASE_ENABLED) return;
+  const jobs = [];
+  for (const col of ['audio_file', 'pdf_file', 'cover_file'])
+    for (const r of db.prepare(`SELECT id, ${col} AS v FROM books WHERE ${col} IS NOT NULL`).all())
+      jobs.push({ table: 'books', col, id: r.id, value: r.v, prefix: 'books' });
+  for (const r of db.prepare('SELECT id, receipt_file AS v FROM payments WHERE receipt_file IS NOT NULL').all())
+    jobs.push({ table: 'payments', col: 'receipt_file', id: r.id, value: r.v, prefix: 'receipts' });
+  let migrated = 0;
+  for (const j of jobs) {
+    if (!j.value || String(j.value).includes('/')) continue;
+    const local = path.join(UPLOAD_DIR, path.basename(j.value));
+    if (!fs.existsSync(local)) continue;
+    try {
+      const key = j.prefix + '/' + path.basename(j.value);
+      await supabaseUpload(key, local, mimeFor(j.value));
+      db.prepare(`UPDATE ${j.table} SET ${j.col}=? WHERE id=?`).run(key, j.id);
+      fs.unlink(local, () => {});
+      migrated++;
+    } catch (e) { console.warn('Legacy file migration failed for', j.value, '-', e.message); }
+  }
+  if (migrated) console.log('Migrated', migrated, 'legacy local file(s) to Supabase Storage.');
+}
+
+async function start() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  console.log(SUPABASE_ENABLED
+    ? 'Storage: Supabase bucket "' + SUPABASE_BUCKET + '" (stream mode: ' + SUPABASE_STREAM_MODE + ')'
+    : 'Storage: local disk (' + UPLOAD_DIR + ')');
+  await ensureSupabaseBucket();
+  await restoreDbIfNeeded(); // before opening the DB
+  openDb();
+  if (DB_BACKUP_ENABLED) {
+    if (DB_BACKUP_INTERVAL_MS > 0) {
+      const t = setInterval(() => backupDb('periodic'), DB_BACKUP_INTERVAL_MS);
+      if (t.unref) t.unref();
+    }
+    markDbDirty(); // initial backup of the fresh/restored/current DB
+    let shuttingDown = false;
+    for (const sig of ['SIGTERM', 'SIGINT']) {
+      process.on(sig, async () => {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        console.log(sig + ' received; backing up DB to Supabase before exit...');
+        await Promise.race([backupDb('shutdown'), new Promise(r => setTimeout(r, 10000))]);
+        process.exit(0);
+      });
+    }
+  }
+  migrateLocalFilesToSupabase().catch(e => console.warn('Legacy migration error:', e.message));
+  app.listen(PORT, () => console.log('သုတစာပေ server listening on port', PORT));
+}
+start().catch(e => { console.error('Failed to start:', e); process.exit(1); });
