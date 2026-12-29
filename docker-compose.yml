@@ -1,0 +1,12 @@
+services:
+  thuta-sarpay:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-strong-password}
+    volumes:
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+    restart: unless-stopped

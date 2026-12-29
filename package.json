@@ -1,0 +1,1 @@
+{"dependencies":{"express":"^4.19.2","multer":"^1.4.5-lts.1"},"description":"သုတစာပေ — စာအုပ်အသံဖိုင် App (ကိုယ်ပိုင် Hosting)","engines":{"node":">=22"},"main":"server.js","name":"thuta-sarpay-server","optionalDependencies":{"tesseract.js":"^5.0.5"},"scripts":{"start":"node server.js"},"version":"1.0.0"}
