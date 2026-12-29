@@ -41,6 +41,16 @@ const DB_BACKUP_PATH = process.env.SUPABASE_DB_BACKUP_PATH || '_db/app.db';
 const DB_BACKUP_INTERVAL_MS = parseInt(process.env.SUPABASE_DB_BACKUP_INTERVAL_MS || '300000', 10);
 const DB_BACKUP_DEBOUNCE_MS = parseInt(process.env.SUPABASE_DB_BACKUP_DEBOUNCE_MS || '5000', 10);
 const DB_RESTORE_MODE = (process.env.SUPABASE_DB_RESTORE || 'auto').toLowerCase(); // auto | always | never
+// Supabase free plan: ဖိုင်တစ်ဖိုင် 50MB အထိသာ တင်နိုင်သည်။ ထို့ကြောင့် 49MB ထက်
+// ကြီးသော အသံဖိုင် (MP3) ကို တစ်ပိုင်းလျှင် 44MB အောက် အပိုင်းများအဖြစ်
+// အလိုအလျောက် ခွဲ၍ တင်ပြီး parts စာရင်းအဖြစ် သိမ်းသည် (အောက်ရှိ
+// parseStoredParts / uploadAudioInParts ကြည့်ပါ)။ Env ဖြင့် ပြောင်းနိုင်သည်
+// (စမ်းသပ်မှုအတွက် သေးငယ်သော တန်ဖိုးများ သုံးနိုင်ရန် အပါအဝင်)။
+const SUPABASE_SINGLE_MAX_BYTES = Math.max(1024,
+  parseInt(process.env.SUPABASE_SINGLE_MAX_BYTES || '49000000', 10) || 49000000);
+const AUDIO_PART_MAX_BYTES = Math.min(
+  Math.max(1024, parseInt(process.env.AUDIO_PART_MAX_BYTES || '44000000', 10) || 44000000),
+  Math.floor(SUPABASE_SINGLE_MAX_BYTES * 0.95));
 const DB_PATH = path.join(DATA_DIR, 'app.db');
 let db = null; // opened in openDb(), after optional Supabase DB restore
 
@@ -62,7 +72,9 @@ async function ensureSupabaseBucket() {
     const res = await fetch(SUPABASE_URL + '/storage/v1/bucket', {
       method: 'POST',
       headers: supabaseHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ id: SUPABASE_BUCKET, name: SUPABASE_BUCKET, public: false, file_size_limit: 200 * 1024 * 1024 }),
+      // Free plan ၏ ဖိုင်တစ်ဖိုင် ကန့်သတ်ချက် 50MB နှင့် ကိုက်ညီအောင် ထားသည်
+      // (ထက်ကြီးသော အသံဖိုင်များကို အပိုင်းခွဲ၍ တင်သည်)။
+      body: JSON.stringify({ id: SUPABASE_BUCKET, name: SUPABASE_BUCKET, public: false, file_size_limit: 50 * 1024 * 1024 }),
     });
     if (res.ok) { console.log('Supabase bucket created (private):', SUPABASE_BUCKET); return; }
     const txt = await res.text().catch(() => '');
@@ -70,16 +82,38 @@ async function ensureSupabaseBucket() {
       console.warn('Supabase bucket check: HTTP', res.status, txt.slice(0, 200), '(continuing; bucket may already exist)');
   } catch (e) { console.warn('Supabase bucket check failed (continuing):', e.message); }
 }
-async function supabaseUpload(key, localPath, contentType, cacheControl) {
+// အသုံးပြုသူထံ မြန်မာလို တိုက်ရိုက်ပြရမည့် အမှား (error handler က expose စစ်သည်)
+class UserError extends Error {
+  constructor(message, status) { super(message); this.status = status || 400; this.expose = true; }
+}
+function isSizeLimitError(e) {
+  return /413|payload too large|file size|exceed|too large|maximum.*size/i.test(String(e && e.message || e));
+}
+// Supabase တင်မှု မအောင်မြင်လျှင် ရှင်းလင်းသော မြန်မာအမှား ပြောင်းပေးသည်။
+function uploadFailureError(e, kind) {
+  if (e && e.expose) return e;
+  console.error('Upload failed (' + (kind || 'file') + '):', e && e.message || e);
+  if (isSizeLimitError(e)) {
+    if (kind === 'audio')
+      return new UserError('အသံဖိုင် တင်မရပါ။ Storage ၏ ဖိုင်တစ်ဖိုင် ကန့်သတ်ချက် (50MB) ကြောင့် အပိုင်းခွဲ၍ တင်သော်လည်း မအောင်မြင်ပါ။ အင်တာနက် စစ်ဆေးပြီး ထပ်တင်ကြည့်ပါ။ မရသေးလျှင် အသံဖိုင်ကို MP3 အဖြစ် ပြောင်း/ချုံ့ပြီး တင်ပါ။', 413);
+    return new UserError('ဖိုင် တင်မရပါ။ Storage တွင် ဖိုင်တစ်ဖိုင် 50MB အထိသာ တင်နိုင်ပါသည်။ ဖိုင်ကို ချုံ့ပြီး (သို့မဟုတ် အပိုင်းခွဲပြီး) ထပ်တင်ပါ။', 413);
+  }
+  return new UserError('ဖိုင် တင်မရပါ။ အင်တာနက်/Storage အခြေအနေ စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။', 502);
+}
+// range = {start, end} (end exclusive) ပေးလျှင် ဖိုင်၏ ထိုအပိုင်းကိုသာ တင်သည်။
+async function supabaseUpload(key, localPath, contentType, cacheControl, range) {
   const stat = fs.statSync(localPath);
+  const start = range ? range.start : 0;
+  const end = range ? range.end : stat.size;
   const headers = supabaseHeaders({
     'Content-Type': contentType || 'application/octet-stream',
-    'Content-Length': String(stat.size),
+    'Content-Length': String(end - start),
     'x-upsert': 'true',
   });
   if (cacheControl) headers['Cache-Control'] = cacheControl;
   const res = await fetch(objectUrl(key), {
-    method: 'POST', headers, body: fs.createReadStream(localPath), duplex: 'half',
+    method: 'POST', headers,
+    body: end > start ? fs.createReadStream(localPath, { start, end: end - 1 }) : '', duplex: 'half',
   });
   if (!res.ok) throw await supabaseError(res, 'Supabase upload ' + key);
   await res.arrayBuffer().catch(() => {});
@@ -116,18 +150,156 @@ async function supabaseDelete(keys) {
 }
 // Stored DB value: local mode = bare filename in UPLOAD_DIR;
 // Supabase mode = object key, e.g. 'books/1735-ab12.mp3' or 'receipts/1735-cd34.jpg'.
+// ကြီးသော အသံဖိုင် (Supabase mode) = JSON parts စာရင်း၊ ဥပမာ
+//   {"v":1,"kind":"audio-parts","totalSize":123,"parts":[{"key":"books/…part001.mp3","size":…},…]}
 // Multer always stages to local disk first; persistUpload then moves it to Supabase.
-async function persistUpload(file, prefix) {
+function parseStoredParts(stored) {
+  if (!stored || typeof stored !== 'string' || !stored.startsWith('{')) return null;
+  try {
+    const d = JSON.parse(stored);
+    if (d && d.kind === 'audio-parts' && Array.isArray(d.parts) && d.parts.length &&
+        d.parts.every(x => x && typeof x.key === 'string'))
+      return { parts: d.parts.map(x => ({ key: x.key, size: Number(x.size) || 0 })),
+               totalSize: Number(d.totalSize) || d.parts.reduce((a, x) => a + (Number(x.size) || 0), 0) };
+  } catch {}
+  return null;
+}
+
+// ---- MP3 frame စစ်ဆေးချက် (အပိုင်းခွဲရာတွင် frame အဆုံးသတ်နေရာမှ ခွဲရန်) ----
+// နောက်အပိုင်းသည် frame အစမှ စတင်မှ browser က သီးခြား ဖွင့်နိုင်သည်။
+const MP3_BITRATES = {
+  // [versionGroup][layer] -> kbps table (index 1..14); versionGroup: 1=MPEG1, 2=MPEG2/2.5
+  1: { 1: [32,64,96,128,160,192,224,256,288,320,352,384,416,448],
+       2: [32,48,56,64,80,96,112,128,160,192,224,256,320,384],
+       3: [32,40,48,56,64,80,96,112,128,160,192,224,256,320] },
+  2: { 1: [32,48,56,64,80,96,112,128,144,160,176,192,224,256],
+       2: [8,16,24,32,40,48,56,64,80,96,112,128,144,160],
+       3: [8,16,24,32,40,48,56,64,80,96,112,128,144,160] },
+};
+const MP3_SAMPLE_RATES = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+// buf[off..off+3] သည် MP3 frame header ဖြစ်လျှင် {frameLen, version, layer, sampleRate} ပြန်သည်။
+function mp3FrameHeader(buf, off) {
+  if (off + 4 > buf.length) return null;
+  const h = buf.readUInt32BE(off);
+  if ((h >>> 21) !== 0x7ff) return null;                    // sync
+  const version = (h >>> 19) & 3, layerBits = (h >>> 17) & 3;
+  const bitrateIdx = (h >>> 12) & 15, rateIdx = (h >>> 10) & 3, padding = (h >>> 9) & 1;
+  if (version === 1 || layerBits === 0 || bitrateIdx === 0 || bitrateIdx === 15 || rateIdx === 3) return null;
+  const layer = 4 - layerBits;                              // 1, 2 or 3
+  const bitrate = MP3_BITRATES[version === 3 ? 1 : 2][layer][bitrateIdx - 1] * 1000;
+  const sampleRate = MP3_SAMPLE_RATES[version][rateIdx];
+  let frameLen;
+  if (layer === 1) frameLen = (Math.floor(12 * bitrate / sampleRate) + padding) * 4;
+  else if (layer === 2) frameLen = Math.floor(144 * bitrate / sampleRate) + padding;
+  else frameLen = Math.floor((version === 3 ? 144 : 72) * bitrate / sampleRate) + padding;
+  if (frameLen < 4) return null;
+  return { frameLen, version, layer, sampleRate };
+}
+function readWindow(fd, start, len) {
+  const buf = Buffer.alloc(len);
+  const n = fs.readSync(fd, buf, 0, len, start);
+  return buf.subarray(0, n);
+}
+// target (exclusive) မတိုင်မီ အနီးဆုံး MP3 frame အစနေရာကို ရှာသည်။ မတွေ့လျှင် target အတိုင်း။
+function mp3CutPoint(fd, fileSize, start, target) {
+  const SEARCH = 256 * 1024;
+  const from = Math.max(start + 1, target - SEARCH);
+  // နောက် frame ကိုပါ စစ်နိုင်ရန် target ကျော် အနည်းငယ် ဖတ်သည်
+  const buf = readWindow(fd, from, Math.min(fileSize, target + 8192) - from);
+  for (let pos = target - 4; pos >= from; pos--) {
+    const hdr = mp3FrameHeader(buf, pos - from);
+    if (!hdr) continue;
+    // နောက် frame header နှင့်ပါ ကိုက်ညီမှ အစစ်အမှန် frame အစဟု ယူသည်
+    // (အသံဒေတာထဲက တိုက်ဆိုင်သော sync အတုများကို ဖယ်ရန်)။
+    const nextOff = pos - from + hdr.frameLen;
+    if (pos + hdr.frameLen >= fileSize) return pos;
+    const next = mp3FrameHeader(buf, nextOff);
+    if (next && next.version === hdr.version && next.layer === hdr.layer &&
+        next.sampleRate === hdr.sampleRate) return pos;
+  }
+  return target;
+}
+// ဖိုင်ကို AUDIO_PART_MAX_BYTES အောက် အပိုင်းများ [{start,end}] အဖြစ် စီစဉ်သည်။
+function planAudioParts(localPath, size) {
+  const fd = fs.openSync(localPath, 'r');
+  try {
+    const parts = [];
+    let start = 0;
+    while (size - start > AUDIO_PART_MAX_BYTES) {
+      const target = start + AUDIO_PART_MAX_BYTES;
+      let cut = mp3CutPoint(fd, size, start, target);
+      if (cut <= start) cut = target; // လုံခြုံရေး: ရှေ့သို့ အမြဲ တိုးရမည်
+      parts.push({ start, end: cut });
+      start = cut;
+    }
+    parts.push({ start, end: size });
+    return parts;
+  } finally { fs.closeSync(fd); }
+}
+function looksLikeMp3(localPath) {
+  const fd = fs.openSync(localPath, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    const head = readWindow(fd, 0, Math.min(10, size));
+    let off = 0;
+    if (head.length >= 10 && head.toString('latin1', 0, 3) === 'ID3') {
+      // ID3v2 header ကို ကျော်သည် (synchsafe size)။ Cover ပုံ ပါလျှင်
+      // ID3 tag သည် 64KB ထက် ကြီးနိုင်သဖြင့် tag အဆုံးမှ စဖတ်သည်။
+      off = 10 + ((head[6] & 0x7f) << 21 | (head[7] & 0x7f) << 14 | (head[8] & 0x7f) << 7 | (head[9] & 0x7f));
+      if (head[5] & 0x10) off += 10; // footer
+    }
+    if (off >= size) return false;
+    const buf = readWindow(fd, off, Math.min(8192, size - off));
+    for (let i = 0; i + 4 <= buf.length && i < 4096; i++)
+      if (mp3FrameHeader(buf, i)) return true;
+    return false;
+  } finally { fs.closeSync(fd); }
+}
+// ကြီးသော MP3 ကို အပိုင်းခွဲ၍ Supabase သို့ အစဉ်လိုက် တင်ပြီး parts JSON ပြန်သည်။
+// မအောင်မြင်လျှင် တင်ပြီးသား အပိုင်းများကို ပြန်ဖျက်၍ မြန်မာအမှား ပစ်သည်။
+async function uploadAudioInParts(localPath, filename, prefix, size, contentType) {
+  if (!looksLikeMp3(localPath))
+    throw new UserError('အသံဖိုင် 50MB ထက် ကြီးနေပါသည်။ Storage ကန့်သတ်ချက်ကြောင့် အလိုအလျောက် အပိုင်းခွဲနိုင်သော အမျိုးအစားမှာ MP3 သာ ဖြစ်ပါသည်။ ဖိုင်ကို MP3 အဖြစ် ပြောင်းပြီး (သို့မဟုတ် 50MB အောက် ချုံ့ပြီး) ထပ်တင်ပါ။', 413);
+  const plan = planAudioParts(localPath, size);
+  const ext = path.extname(filename) || '.mp3';
+  const base = filename.slice(0, filename.length - ext.length);
+  const parts = [];
+  try {
+    for (let i = 0; i < plan.length; i++) {
+      const key = prefix + '/' + base + '.part' + String(i + 1).padStart(3, '0') + ext;
+      await supabaseUpload(key, localPath, contentType || 'audio/mpeg', null, plan[i]);
+      parts.push({ key, size: plan[i].end - plan[i].start });
+      console.log('Audio part uploaded:', key, '(' + parts[i].size + ' bytes, ' +
+        (i + 1) + '/' + plan.length + ')');
+    }
+  } catch (e) {
+    if (parts.length)
+      await supabaseDelete(parts.map(x => x.key)).catch(() => {});
+    throw uploadFailureError(e, 'audio');
+  }
+  return JSON.stringify({ v: 1, kind: 'audio-parts', totalSize: size, parts });
+}
+async function persistUpload(file, prefix, kind) {
   if (!file) return null;
   if (!SUPABASE_ENABLED) return file.filename;
-  const key = prefix + '/' + file.filename;
-  await supabaseUpload(key, file.path, mimeFor(file.filename, file.mimetype));
-  fs.unlink(file.path, () => {});
-  return key;
+  try {
+    const size = fs.statSync(file.path).size;
+    // ကြီးသော အသံဖိုင်သာ အပိုင်းခွဲသည်။ သေးသောဖိုင်များ ယခင်အတိုင်း တစ်ဖိုင်တည်း။
+    if (kind === 'audio' && size > SUPABASE_SINGLE_MAX_BYTES) {
+      const stored = await uploadAudioInParts(file.path, file.filename, prefix, size,
+        mimeFor(file.filename, file.mimetype));
+      fs.unlink(file.path, () => {});
+      return stored;
+    }
+    const key = prefix + '/' + file.filename;
+    await supabaseUpload(key, file.path, mimeFor(file.filename, file.mimetype));
+    fs.unlink(file.path, () => {});
+    return key;
+  } catch (e) { throw uploadFailureError(e, kind); }
 }
 // Persist several uploads; on any failure, remove the ones that succeeded.
-async function persistUploads(pairs) { // [[file, prefix], ...] -> [storedValue|null, ...]
-  const results = await Promise.allSettled(pairs.map(([f, prefix]) => persistUpload(f, prefix)));
+async function persistUploads(pairs) { // [[file, prefix, kind], ...] -> [storedValue|null, ...]
+  const results = await Promise.allSettled(pairs.map(([f, prefix, kind]) => persistUpload(f, prefix, kind)));
   const failed = results.find(r => r.status === 'rejected');
   if (failed) {
     await Promise.all(results.filter(r => r.status === 'fulfilled' && r.value)
@@ -143,10 +315,15 @@ function cleanupTempUploads(files) {
 }
 async function deleteStoredFile(stored) {
   if (!stored) return;
-  fs.unlink(path.join(UPLOAD_DIR, path.basename(stored)), () => {});
-  if (SUPABASE_ENABLED && String(stored).includes('/')) {
-    try { await supabaseDelete([stored]); }
-    catch (e) { console.warn('Supabase delete failed for', stored, '-', e.message); }
+  const parsed = parseStoredParts(stored);
+  const keys = parsed ? parsed.parts.map(x => x.key) : [stored];
+  for (const k of keys) fs.unlink(path.join(UPLOAD_DIR, path.basename(k)), () => {});
+  if (SUPABASE_ENABLED) {
+    const remote = keys.filter(k => String(k).includes('/'));
+    if (remote.length) {
+      try { await supabaseDelete(remote); }
+      catch (e) { console.warn('Supabase delete failed for', remote.join(','), '-', e.message); }
+    }
   }
 }
 async function getStoredBuffer(stored) {
@@ -373,9 +550,15 @@ app.post('/api/auth/logout', requireAuth, (req, res) => {
 
 function bookRow(b, user) {
   const unlocked = !b.paid || hasAccess(user);
+  const audioParts = parseStoredParts(b.audio_file);
   return { id: b.id, title: b.title, author: b.author, chapter: b.chapter,
     description: b.description, category: b.category, paid: !!b.paid, locked: !unlocked,
     hasAudio: !!b.audio_file, hasPdf: !!b.pdf_file,
+    // အပိုင်းခွဲထားသော အသံဖိုင်: အပိုင်းအရေအတွက်နှင့် အပိုင်းအရွယ်များသာ ပေးသည်
+    // (object key များ မပေးပါ။ Player က ?part=N ဖြင့် တောင်းသည်။
+    //  အရွယ်များဖြင့် စုစုပေါင်းကြာချိန်/seek နေရာကို ခန့်မှန်းရန် သုံးသည်။)
+    audioParts: audioParts ? audioParts.parts.length : (b.audio_file ? 1 : 0),
+    audioPartSizes: audioParts ? audioParts.parts.map(x => x.size) : null,
     coverUrl: b.cover_file ? '/api/books/' + b.id + '/cover?v=' +
       crypto.createHash('sha256').update(b.cover_file).digest('hex').slice(0, 8) : null,
     downloads: b.downloads, createdAt: b.created_at };
@@ -409,9 +592,9 @@ app.post('/api/admin/books', requireAdmin, bookUpload, async (req, res, next) =>
       : (PAID_CATEGORIES.includes(category) ? 1 : 0);
     const f = req.files || {};
     const [audioFile, pdfFile, coverFile] = await persistUploads([
-      [f.audio && f.audio[0], 'books'],
-      [f.pdf && f.pdf[0], 'books'],
-      [f.cover && f.cover[0], 'books'],
+      [f.audio && f.audio[0], 'books', 'audio'],
+      [f.pdf && f.pdf[0], 'books', 'pdf'],
+      [f.cover && f.cover[0], 'books', 'cover'],
     ]);
     const info = db.prepare(`INSERT INTO books(title,author,chapter,description,category,paid,
       audio_file,audio_name,pdf_file,pdf_name,cover_file,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
@@ -434,9 +617,9 @@ app.put('/api/admin/books/:id', requireAdmin, bookUpload, async (req, res, next)
     const f = req.files || {};
     const paid = req.body.paid !== undefined ? (req.body.paid === '1' || req.body.paid === 'true' ? 1 : 0) : b.paid;
     const [audioFile, pdfFile, coverFile] = await persistUploads([
-      [f.audio && f.audio[0], 'books'],
-      [f.pdf && f.pdf[0], 'books'],
-      [f.cover && f.cover[0], 'books'],
+      [f.audio && f.audio[0], 'books', 'audio'],
+      [f.pdf && f.pdf[0], 'books', 'pdf'],
+      [f.cover && f.cover[0], 'books', 'cover'],
     ]);
     db.prepare(`UPDATE books SET title=?,author=?,chapter=?,description=?,category=?,paid=?,
       audio_file=?,audio_name=?,pdf_file=?,pdf_name=?,cover_file=? WHERE id=?`)
@@ -576,15 +759,28 @@ app.get('/api/books/:id/:kind(audio|pdf)', async (req, res, next) => {
     if (!file) return res.status(404).json({ error: 'ဖိုင် မရှိပါ။' });
     if (b.paid && !hasAccess(req.user))
       return res.status(403).json({ error: 'ဒီကဏ္ဍကို Unlock လုပ်ရန် လိုအပ်ပါသည်။ (၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် ကုန်သွားပါပြီ သို့မဟုတ် အကောင့်မဝင်ရသေးပါ)' });
+    // အပိုင်းခွဲထားသော အသံဖိုင်: ?part=N ဖြင့် အပိုင်းတစ်ခုချင်း ပေးသည်။
+    let stored = file, partIdx = 0;
+    const parsedParts = req.params.kind === 'audio' ? parseStoredParts(file) : null;
+    if (parsedParts || req.query.part !== undefined) {
+      partIdx = parseInt(req.query.part || '0', 10);
+      const count = parsedParts ? parsedParts.parts.length : 1;
+      if (!Number.isInteger(partIdx) || partIdx < 0 || partIdx >= count)
+        return res.status(404).json({ error: 'အသံဖိုင် အပိုင်း မတွေ့ပါ။' });
+      if (parsedParts) stored = parsedParts.parts[partIdx].key;
+    }
     const isThumb = req.query.thumb === '1' || req.query.preview === '1';
-    if (!isThumb && (!req.headers.range || /^bytes=0-/.test(req.headers.range))) {
+    // Download ရေတွက်ခြင်းကို ပထမအပိုင်း စဖွင့်ချိန်တွင်သာ လုပ်သည်
+    // (နောက်အပိုင်းများနှင့် ကြိုတင် preload လုပ်ခြင်းကို ထပ်မရေတွက်ပါ)။
+    if (!isThumb && partIdx === 0 && req.query.preload !== '1' &&
+        (!req.headers.range || /^bytes=0-/.test(req.headers.range))) {
       db.prepare('UPDATE books SET downloads=downloads+1 WHERE id=?').run(b.id);
       db.prepare('INSERT INTO download_events(user_id,book_id,kind,created_at) VALUES(?,?,?,?)')
         .run(req.user ? req.user.id : null, b.id, req.params.kind, now());
       if (req.user) db.prepare(`INSERT INTO library(user_id,book_id,last_at) VALUES(?,?,?)
         ON CONFLICT(user_id,book_id) DO UPDATE SET last_at=excluded.last_at`).run(req.user.id, b.id, now());
     }
-    await streamStoredFile(req, res, file, req.params.kind === 'audio' ? b.audio_name : b.pdf_name);
+    await streamStoredFile(req, res, stored, req.params.kind === 'audio' ? b.audio_name : b.pdf_name);
   } catch (e) { if (!res.headersSent) next(e); }
 });
 
@@ -642,7 +838,7 @@ app.post('/api/payments', requireAuth, upload.single('receipt'), async (req, res
     const nameOk = flat.includes('nayzinlatt');
     const amountOk = flat.includes('5000');
     let status = 'pending', note = 'ပိုင်ရှင် စစ်ဆေးရန် စောင့်ဆိုင်းနေပါသည်။';
-    const receiptFile = await persistUpload(req.file, 'receipts');
+    const receiptFile = await persistUpload(req.file, 'receipts', 'receipt');
     persisted = true;
     let info;
     try {
@@ -989,7 +1185,9 @@ app.get('/api/health', (req, res) => res.json({
 }));
 app.use((err, req, res, next) => {
   if (err && err.code === 'LIMIT_FILE_SIZE')
-    return res.status(413).json({ error: 'ဖိုင်အရွယ် 200MB ထက် ကျော်နေပါသည်။' });
+    return res.status(413).json({ error: 'ဖိုင်အရွယ် 200MB ထက် ကျော်နေပါသည်။ ဖိုင်ကို ချုံ့ပြီး သို့မဟုတ် အပိုင်းခွဲပြီး တင်ပါ။ (MP3 အသံဖိုင်ဖြစ်လျှင် 50MB ထက်ကြီးသော်လည်း 200MB အထိ အလိုအလျောက် အပိုင်းခွဲ၍ တင်ပေးပါသည်။)' });
+  if (err && err.expose)
+    return res.status(err.status || 400).json({ error: err.message });
   console.error(err);
   if (!res.headersSent) res.status(500).json({ error: 'Server အမှား ဖြစ်သွားပါသည်။ ထပ်ကြိုးစားပါ။' });
 });
@@ -1007,12 +1205,16 @@ async function migrateLocalFilesToSupabase() {
     jobs.push({ table: 'payments', col: 'receipt_file', id: r.id, value: r.v, prefix: 'receipts' });
   let migrated = 0;
   for (const j of jobs) {
-    if (!j.value || String(j.value).includes('/')) continue;
+    if (!j.value || parseStoredParts(j.value) || String(j.value).includes('/')) continue;
     const local = path.join(UPLOAD_DIR, path.basename(j.value));
     if (!fs.existsSync(local)) continue;
     try {
-      const key = j.prefix + '/' + path.basename(j.value);
-      await supabaseUpload(key, local, mimeFor(j.value));
+      const size = fs.statSync(local).size;
+      // ယခင် local ထဲရှိ ကြီးသော အသံဖိုင်ကိုလည်း အပိုင်းခွဲ၍ ရွှေ့သည်။
+      const key = (j.col === 'audio_file' && size > SUPABASE_SINGLE_MAX_BYTES)
+        ? await uploadAudioInParts(local, path.basename(j.value), j.prefix, size, mimeFor(j.value))
+        : j.prefix + '/' + path.basename(j.value);
+      if (!parseStoredParts(key)) await supabaseUpload(key, local, mimeFor(j.value));
       db.prepare(`UPDATE ${j.table} SET ${j.col}=? WHERE id=?`).run(key, j.id);
       fs.unlink(local, () => {});
       migrated++;
