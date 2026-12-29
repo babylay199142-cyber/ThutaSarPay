@@ -12,6 +12,7 @@ const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@thutasarpay.local').toLowerCase();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'change-me-admin';
 const PRICE_MMK = 5000;
+const TRIAL_MS = 24 * 60 * 60 * 1000; // အကောင့်အသစ် ၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့်
 const PAYMENT_ACCOUNTS = {
   wavepay: { label: 'WavePay', number: '09768622544', name: 'Nay Zin Latt' },
   kbzpay: { label: 'KBZPay', number: '09691875044', name: 'Nay Zin Latt' },
@@ -73,9 +74,25 @@ function normalizeLogin(raw) {
   return /^09\d{7,9}$/.test(d) ? d : null;
 }
 function now() { return Date.now(); }
+// ၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် — အကောင့်ဖွင့်ချိန် (created_at) မှ တွက်သည်။ Admin မပါ။
+function trialInfo(u) {
+  if (!u || u.is_admin) return { trialActive: false, trialUntil: 0, trialRemainingMs: 0 };
+  const until = (u.created_at || 0) + TRIAL_MS;
+  const remaining = until - now();
+  return { trialActive: remaining > 0, trialUntil: until, trialRemainingMs: Math.max(0, remaining) };
+}
+// Paid ကဏ္ဍ ဝင်ခွင့် ရှိမရှိ — Admin / ငွေပေးပြီး Unlock / Trial ကာလအတွင်း
+function hasAccess(u) {
+  return !!(u && (u.is_admin || u.unlock_until > now() || trialInfo(u).trialActive));
+}
 function publicUser(u) {
+  const t = trialInfo(u);
   return { id: u.id, name: u.name, loginId: u.login_id, isAdmin: !!u.is_admin,
-    unlockUntil: u.unlock_until, unlocked: u.is_admin === 1 || u.unlock_until > now() };
+    createdAt: u.created_at,
+    unlockUntil: u.unlock_until,
+    paidUnlocked: u.is_admin === 1 || u.unlock_until > now(),
+    trialActive: t.trialActive, trialUntil: t.trialUntil, trialRemainingMs: t.trialRemainingMs,
+    unlocked: hasAccess(u) };
 }
 // seed admin
 (function seedAdmin() {
@@ -147,7 +164,7 @@ app.post('/api/auth/logout', requireAuth, (req, res) => {
 });
 
 function bookRow(b, user) {
-  const unlocked = !b.paid || (user && (user.is_admin || user.unlock_until > now()));
+  const unlocked = !b.paid || hasAccess(user);
   return { id: b.id, title: b.title, author: b.author, chapter: b.chapter,
     description: b.description, category: b.category, paid: !!b.paid, locked: !unlocked,
     hasAudio: !!b.audio_file, hasPdf: !!b.pdf_file,
@@ -259,8 +276,8 @@ app.get('/api/books/:id/:kind(audio|pdf)', (req, res) => {
   if (!b) return res.status(404).json({ error: 'စာအုပ် မတွေ့ပါ။' });
   const file = req.params.kind === 'audio' ? b.audio_file : b.pdf_file;
   if (!file) return res.status(404).json({ error: 'ဖိုင် မရှိပါ။' });
-  if (b.paid && !(req.user && (req.user.is_admin || req.user.unlock_until > now())))
-    return res.status(403).json({ error: 'ဒီကဏ္ဍကို Unlock လုပ်ရန် လိုအပ်ပါသည်။' });
+  if (b.paid && !hasAccess(req.user))
+    return res.status(403).json({ error: 'ဒီကဏ္ဍကို Unlock လုပ်ရန် လိုအပ်ပါသည်။ (၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် ကုန်သွားပါပြီ သို့မဟုတ် အကောင့်မဝင်ရသေးပါ)' });
   if (!req.headers.range || /^bytes=0-/.test(req.headers.range)) {
     db.prepare('UPDATE books SET downloads=downloads+1 WHERE id=?').run(b.id);
     db.prepare('INSERT INTO download_events(user_id,book_id,kind,created_at) VALUES(?,?,?,?)')
@@ -363,6 +380,269 @@ app.post('/api/admin/payments/:id/:action(approve|reject)', requireAdmin, (req, 
   }
   res.json({ ok: true, status: req.params.action === 'approve' ? 'approved' : 'rejected' });
 });
+
+// ===== AI ပြေစာအတု စစ်ဆေးရန် (heuristic — external AI API မဟုတ်ပါ) =====
+// ဖိုင်အချက်အလက်၊ hash ထပ်နေမှု၊ OCR စာသား၊ ပုံအရွယ်အစား/EXIF စသည့် စည်းမျဉ်းအခြေပြု စစ်ဆေးချက်များသာ ဖြစ်သည်။
+function mmDigitsToEn(str) {
+  return String(str || '').replace(/[၀-၉]/g, d => '၀၁၂၃၄၅၆၇၈၉'.indexOf(d));
+}
+function imageInfo(buf) {
+  const info = { format: null, width: null, height: null, exif: false, exifSoftware: null, exifDateTime: null, editingSoftware: null };
+  if (!buf || buf.length < 12) return info;
+  try {
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) { // PNG
+      info.format = 'png';
+      if (buf.length >= 24) { info.width = buf.readUInt32BE(16); info.height = buf.readUInt32BE(20); }
+    } else if (buf[0] === 0xff && buf[1] === 0xd8) { // JPEG
+      info.format = 'jpeg';
+      let off = 2;
+      while (off + 4 <= buf.length) {
+        if (buf[off] !== 0xff) break;
+        const marker = buf[off + 1];
+        const len = buf.readUInt16BE(off + 2);
+        if (len < 2 || off + 2 + len > buf.length + 2) break;
+        const seg = buf.subarray(off + 4, Math.min(off + 2 + len, buf.length));
+        if (marker === 0xe1 && seg.length > 6 && seg.toString('latin1', 0, 4) === 'Exif') {
+          info.exif = true;
+          const txt = seg.toString('latin1');
+          const sw = txt.match(/(Adobe Photoshop[^\x00]*|GIMP[^\x00]*|Canva[^\x00]*|Picsart[^\x00]*|Snapseed[^\x00]*|Lightroom[^\x00]*|Paint\.NET[^\x00]*)/i);
+          if (sw) info.exifSoftware = sw[1].trim().slice(0, 80);
+          const dt = txt.match(/(20\d\d):(0[1-9]|1[0-2]):([0-3]\d) ([0-2]\d):([0-5]\d):([0-5]\d)/);
+          if (dt) info.exifDateTime = `${dt[1]}-${dt[2]}-${dt[3]} ${dt[4]}:${dt[5]}:${dt[6]}`;
+        }
+        if ([0xc0, 0xc1, 0xc2].includes(marker) && seg.length >= 5) {
+          info.height = seg.readUInt16BE(1); info.width = seg.readUInt16BE(3);
+        }
+        if (marker === 0xda) break; // start of scan
+        off += 2 + len;
+      }
+    } else if (buf.toString('latin1', 0, 3) === 'GIF') {
+      info.format = 'gif'; info.width = buf.readUInt16LE(6); info.height = buf.readUInt16LE(8);
+    } else if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') {
+      info.format = 'webp';
+      const kind = buf.toString('latin1', 12, 16);
+      if (kind === 'VP8X' && buf.length >= 30) {
+        info.width = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+        info.height = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+      } else if (kind === 'VP8L' && buf.length >= 25) {
+        const b = buf.readUInt32LE(21);
+        info.width = 1 + (b & 0x3fff); info.height = 1 + ((b >> 14) & 0x3fff);
+      } else if (kind === 'VP8 ' && buf.length >= 30) {
+        info.width = buf.readUInt16LE(26) & 0x3fff; info.height = buf.readUInt16LE(28) & 0x3fff;
+      }
+    } else if (buf[0] === 0x42 && buf[1] === 0x4d) { // BMP
+      info.format = 'bmp';
+      if (buf.length >= 26) { info.width = Math.abs(buf.readInt32LE(18)); info.height = Math.abs(buf.readInt32LE(22)); }
+    } else if (buf.toString('latin1', 0, 4) === '%PDF') {
+      info.format = 'pdf';
+    }
+  } catch {}
+  // တည်းဖြတ်ဆော့ဖ်ဝဲ လက္ခဏာ (ဖိုင် metadata စာသားထဲ ရှာသည်)
+  try {
+    const head = buf.subarray(0, Math.min(buf.length, 512 * 1024)).toString('latin1');
+    const m = head.match(/(Adobe Photoshop|Photoshop|GIMP|Canva|Picsart|Snapseed|Lightroom|Paint\.NET|Photopea|Pixlr)/i);
+    if (m) info.editingSoftware = m[1];
+    const prod = head.match(/\/Producer\s*\(([^)]{1,80})\)/);
+    if (prod && info.format === 'pdf') info.editingSoftware = info.editingSoftware || ('PDF Producer: ' + prod[1]);
+  } catch {}
+  return info;
+}
+
+async function checkReceiptHeuristic(p) {
+  const checks = [];
+  let score = 100;
+  const add = (label, status, detail, deduct = 0) => {
+    checks.push({ label, status, detail });
+    score -= deduct;
+  };
+  const expected = PAYMENT_ACCOUNTS[p.method] || {};
+  const otherMethod = p.method === 'wavepay' ? 'kbzpay' : 'wavepay';
+  const other = PAYMENT_ACCOUNTS[otherMethod] || {};
+  const meta = { receiptName: p.receipt_name || p.receipt_file || null, receiptMime: p.receipt_mime || null,
+    fileSize: null, format: null, width: null, height: null, exif: false, exifSoftware: null, exifDateTime: null };
+
+  // 1) ဖိုင်ရှိမရှိ + metadata + hash
+  let buf = null;
+  const filePath = p.receipt_file ? path.join(UPLOAD_DIR, path.basename(p.receipt_file)) : null;
+  if (!filePath || !fs.existsSync(filePath)) {
+    add('ပြေစာဖိုင်', 'bad', 'Server တွင် ပြေစာဖိုင် မတွေ့ပါ။ စစ်ဆေး၍ မရပါ။', 60);
+  } else {
+    buf = fs.readFileSync(filePath);
+    const stat = fs.statSync(filePath);
+    meta.fileSize = stat.size;
+    meta.fileModifiedAt = stat.mtimeMs;
+    const hash = crypto.createHash('sha256').update(buf).digest('hex');
+    meta.sha256 = hash;
+    if (p.receipt_hash && p.receipt_hash !== hash)
+      add('ဖိုင် Hash (SHA-256)', 'bad', 'တင်သွင်းစဉ်က hash နှင့် ယခု ဖိုင် hash မတူပါ။ ဖိုင် ပြောင်းလဲထားနိုင်ပါသည်။', 40);
+    else
+      add('ဖိုင် Hash (SHA-256)', 'ok', 'တင်သွင်းစဉ်က hash နှင့် ကိုက်ညီပါသည်။');
+    // ထပ်နေသော ပြေစာ
+    const dups = db.prepare('SELECT id,user_id,status,created_at FROM payments WHERE receipt_hash=? AND id<>?')
+      .all(p.receipt_hash || hash, p.id);
+    if (dups.length) {
+      const serious = dups.some(d => d.status !== 'rejected');
+      add('ပြေစာ ထပ်သုံးမှု', 'bad',
+        `ဒီပြေစာဖိုင်အတိအကျကို အခြားငွေပေးချေမှု ${dups.length} ခု (ID: ${dups.map(d => '#' + d.id).join(', ')}) တွင် သုံးထားပါသည်။`,
+        serious ? 50 : 25);
+    } else {
+      add('ပြေစာ ထပ်သုံးမှု', 'ok', 'ဒီပြေစာဖိုင်ကို အခြားငွေပေးချေမှုတွင် သုံးထားခြင်း မတွေ့ပါ။');
+    }
+    if (stat.size < 3000) add('ဖိုင်အရွယ်', 'bad', `ဖိုင်အရွယ် အလွန်သေးပါသည် (${stat.size} bytes)။ Screenshot အစစ် မဖြစ်နိုင်ပါ။`, 20);
+    else if (stat.size < 10000) add('ဖိုင်အရွယ်', 'warn', `ဖိုင်အရွယ် သေးပါသည် (${(stat.size / 1024).toFixed(1)} KB)။ ဖိချုံ့ထားခြင်း/ဖြတ်ထားခြင်း ဖြစ်နိုင်ပါသည်။`, 10);
+    else if (stat.size > 15 * 1024 * 1024) add('ဖိုင်အရွယ်', 'warn', `ဖိုင်အရွယ် ကြီးပါသည် (${(stat.size / 1048576).toFixed(1)} MB)။`, 5);
+    else add('ဖိုင်အရွယ်', 'ok', `ဖိုင်အရွယ် ${(stat.size / 1024).toFixed(1)} KB — ပုံမှန်အတိုင်းအတာ ဖြစ်ပါသည်။`);
+  }
+
+  // 2) ပုံအမျိုးအစား / အရွယ်အစား / EXIF
+  const img = buf ? imageInfo(buf) : { format: null };
+  meta.format = img.format; meta.width = img.width || null; meta.height = img.height || null;
+  meta.exif = !!img.exif; meta.exifSoftware = img.exifSoftware || null; meta.exifDateTime = img.exifDateTime || null;
+  const ext = path.extname(p.receipt_name || p.receipt_file || '').toLowerCase().replace('.', '');
+  const extNorm = ext === 'jpg' ? 'jpeg' : ext;
+  if (buf && !img.format) {
+    add('ဖိုင်အမျိုးအစား', 'warn', 'ပုံ/PDF အမျိုးအစား အဖြစ် မှတ်မိ၍ မရပါ။ မျက်မြင် စစ်ဆေးရန် လိုပါသည်။', 10);
+  } else if (buf && extNorm && ['jpeg', 'png', 'gif', 'webp', 'bmp', 'pdf'].includes(extNorm) && extNorm !== img.format) {
+    add('ဖိုင်အမျိုးအစား', 'bad', `ဖိုင်အမည် extension (.${ext}) နှင့် အမှန်တကယ် အမျိုးအစား (${img.format}) မတူပါ။ အမည်ပြောင်းထားနိုင်ပါသည်။`, 30);
+  } else if (buf) {
+    add('ဖိုင်အမျိုးအစား', 'ok', `အမှန်တကယ် အမျိုးအစား: ${String(img.format).toUpperCase()} — extension နှင့် ကိုက်ညီပါသည်။`);
+  }
+  if (img.width && img.height) {
+    const ratio = img.width / img.height;
+    if (img.width < 300 || img.height < 300)
+      add('ပုံအရွယ်အစား (pixel)', 'bad', `ပုံ ${img.width}×${img.height}px — အလွန်သေးပါသည်။ ဖြတ်ထားခြင်း/အရည်အသွေးနိမ့် ပုံဖြစ်နိုင်ပါသည်။`, 20);
+    else if (ratio > 3 || ratio < 0.2)
+      add('ပုံအရွယ်အစား (pixel)', 'warn', `ပုံ ${img.width}×${img.height}px — အချိုးအစား ပုံမှန်မဟုတ်ပါ။ ဖြတ်ထားနိုင်ပါသည်။`, 10);
+    else
+      add('ပုံအရွယ်အစား (pixel)', 'ok', `ပုံ ${img.width}×${img.height}px — ဖုန်း screenshot အချိုးအစားနှင့် နီးစပ်ပါသည်။`);
+  } else if (buf && img.format !== 'pdf') {
+    add('ပုံအရွယ်အစား (pixel)', 'unknown', 'ပုံအရွယ်အစားကို ဖတ်၍ မရပါ။');
+  }
+  if (img.editingSoftware || img.exifSoftware) {
+    add('တည်းဖြတ်ဆော့ဖ်ဝဲ လက္ခဏာ', 'bad',
+      `ဖိုင် metadata ထဲတွင် «${img.exifSoftware || img.editingSoftware}» တွေ့ပါသည်။ ပုံကို တည်းဖြတ်ထားနိုင်ပါသည်။`, 25);
+  } else if (buf) {
+    add('တည်းဖြတ်ဆော့ဖ်ဝဲ လက္ခဏာ', 'ok', 'Photoshop/Canva စသည့် တည်းဖြတ်ဆော့ဖ်ဝဲ လက္ခဏာ မတွေ့ပါ။');
+  }
+  if (img.exif) {
+    add('EXIF အချက်အလက်', img.exifDateTime ? 'ok' : 'unknown',
+      'EXIF ပါပါသည်။' + (img.exifDateTime ? ` ရိုက်ကူးချိန်: ${img.exifDateTime}` : ''));
+  } else if (buf && img.format && img.format !== 'pdf') {
+    add('EXIF အချက်အလက်', 'unknown', 'EXIF မပါပါ။ ဖုန်း screenshot များတွင် ပုံမှန်အားဖြင့် EXIF မပါတတ်သဖြင့် သံသယဖြစ်စရာ မဟုတ်ပါ။');
+  }
+  if (/edit|fake|template|sample|receipt.?maker/i.test(p.receipt_name || ''))
+    add('ဖိုင်အမည်', 'warn', `ဖိုင်အမည် «${p.receipt_name}» တွင် သံသယဖြစ်ဖွယ် စကားလုံး ပါပါသည်။`, 15);
+
+  // 3) OCR စာသား စစ်ဆေးချက် (သိမ်းထားသော OCR; မရှိလျှင် ထပ်မံ ကြိုးစားသည်)
+  let ocr = p.ocr_text || '';
+  if (!ocr && buf && img.format && img.format !== 'pdf') {
+    try { ocr = await ocrReceipt(filePath); } catch {}
+    if (ocr) db.prepare('UPDATE payments SET ocr_text=? WHERE id=?').run(ocr.slice(0, 2000), p.id);
+  }
+  const ocrEn = mmDigitsToEn(ocr);
+  const flat = ocrEn.replace(/[\s,]/g, '').toLowerCase();
+  const digitsOnly = ocrEn.replace(/\D/g, '');
+  if (!ocr.trim()) {
+    add('OCR စာသား', 'unknown', 'OCR ဖြင့် စာသား ဖတ်၍ မရပါ (ပုံမှိန်ခြင်း သို့မဟုတ် OCR မရရှိနိုင်ခြင်း)။ ပမာဏ/အကောင့်ကို မျက်မြင် စစ်ဆေးပါ။', 5);
+  } else {
+    // ပမာဏ
+    if (/(^|\D)5000(\.00)?(\D|$)/.test(ocrEn.replace(/,/g, '')) || flat.includes('5000'))
+      add('ပမာဏ (OCR)', 'ok', `OCR တွင် ${PRICE_MMK.toLocaleString()} MMK တွေ့ပါသည်။`);
+    else
+      add('ပမာဏ (OCR)', 'bad', `OCR စာသားထဲတွင် ${PRICE_MMK.toLocaleString()} မတွေ့ပါ။ ပမာဏ မှားနေနိုင်ပါသည်။`, 25);
+    // အကောင့်အမည်
+    if (flat.includes('nayzinlatt'))
+      add('အကောင့်အမည် (OCR)', 'ok', 'OCR တွင် «Nay Zin Latt» တွေ့ပါသည်။');
+    else
+      add('အကောင့်အမည် (OCR)', 'bad', 'OCR စာသားထဲတွင် «Nay Zin Latt» မတွေ့ပါ။ အခြားသူထံ လွှဲထားနိုင်ပါသည်။', 20);
+    // အကောင့်နံပါတ်
+    if (expected.number && digitsOnly.includes(expected.number))
+      add('အကောင့်နံပါတ် (OCR)', 'ok', `OCR တွင် ${expected.label} နံပါတ် ${expected.number} တွေ့ပါသည်။`);
+    else if (other.number && digitsOnly.includes(other.number))
+      add('အကောင့်နံပါတ် (OCR)', 'bad', `OCR တွင် ရွေးထားသော ${expected.label} နံပါတ်အစား ${other.label} နံပါတ် ${other.number} တွေ့ပါသည်။ နည်းလမ်း မှားရွေးထားနိုင်ပါသည်။`, 20);
+    else
+      add('အကောင့်နံပါတ် (OCR)', 'warn', 'OCR တွင် အကောင့်နံပါတ် အပြည့်အစုံ မတွေ့ပါ။ Screenshot တွင် နံပါတ် ဖုံးထားတတ်သဖြင့် မျက်မြင် စစ်ဆေးပါ။', 10);
+    // နည်းလမ်း keyword
+    const hasWave = /wave\s?pay|wave money/i.test(ocrEn);
+    const hasKbz = /kbz\s?pay|kbzpay/i.test(ocrEn);
+    if ((p.method === 'wavepay' && hasWave) || (p.method === 'kbzpay' && hasKbz))
+      add('ငွေပေးချေနည်းလမ်း (OCR)', 'ok', `OCR တွင် ${expected.label} လက္ခဏာ တွေ့ပါသည်။`);
+    else if ((p.method === 'wavepay' && hasKbz && !hasWave) || (p.method === 'kbzpay' && hasWave && !hasKbz))
+      add('ငွေပေးချေနည်းလမ်း (OCR)', 'bad', `OCR တွင် ${other.label} လက္ခဏာသာ တွေ့ပြီး ရွေးထားသည်မှာ ${expected.label} ဖြစ်နေပါသည်။`, 15);
+    else
+      add('ငွေပေးချေနည်းလမ်း (OCR)', 'unknown', 'OCR တွင် WavePay/KBZPay စာသား ရှင်းရှင်းလင်းလင်း မတွေ့ပါ။', 5);
+    // အောင်မြင်/မအောင်မြင်
+    if (/fail|unsuccessful|cancel|pending|declined/i.test(ocrEn))
+      add('လွှဲပြောင်းမှု အခြေအနေ (OCR)', 'bad', 'OCR တွင် မအောင်မြင်/ပယ်ဖျက်/စောင့်ဆိုင်း (fail/cancel/pending) စာသား တွေ့ပါသည်။', 30);
+    else if (/success|successful|completed|အောင်မြင်/i.test(ocrEn))
+      add('လွှဲပြောင်းမှု အခြေအနေ (OCR)', 'ok', 'OCR တွင် အောင်မြင်ကြောင်း (success/completed) စာသား တွေ့ပါသည်။');
+    else
+      add('လွှဲပြောင်းမှု အခြေအနေ (OCR)', 'unknown', 'OCR တွင် အောင်မြင်ကြောင်း စာသား မတွေ့ပါ။ မျက်မြင် စစ်ဆေးပါ။');
+    // ရက်စွဲ
+    const dm = ocrEn.match(/(20\d\d)[-\/](0?[1-9]|1[0-2])[-\/]([0-3]?\d)/) ||
+               ocrEn.match(/([0-3]?\d)[-\/](0?[1-9]|1[0-2])[-\/](20\d\d)/);
+    if (dm) {
+      const ymd = dm[1].length === 4 ? [dm[1], dm[2], dm[3]] : [dm[3], dm[2], dm[1]];
+      const t = Date.parse(`${ymd[0]}-${String(ymd[1]).padStart(2, '0')}-${String(ymd[2]).padStart(2, '0')}`);
+      if (!Number.isNaN(t)) {
+        const diffDays = (p.created_at - t) / 864e5;
+        if (diffDays > 30) add('ပြေစာ ရက်စွဲ (OCR)', 'warn', `ပြေစာရက်စွဲ ${ymd.join('-')} သည် တင်သွင်းချိန်ထက် ${Math.floor(diffDays)} ရက် စောနေပါသည်။ ပြေစာဟောင်း ပြန်သုံးနိုင်ပါသည်။`, 10);
+        else if (diffDays < -1) add('ပြေစာ ရက်စွဲ (OCR)', 'warn', `ပြေစာရက်စွဲ ${ymd.join('-')} သည် အနာဂတ် ရက်စွဲ ဖြစ်နေပါသည်။`, 10);
+        else add('ပြေစာ ရက်စွဲ (OCR)', 'ok', `ပြေစာရက်စွဲ ${ymd.join('-')} — တင်သွင်းချိန်နှင့် နီးစပ်ပါသည်။`);
+      }
+    }
+    // Transaction ID ထပ်နေမှု
+    const txnIds = [...new Set((ocrEn.match(/\d{10,}/g) || []).filter(x => x !== expected.number && x !== other.number))];
+    let txnDup = null;
+    for (const tid of txnIds) {
+      const row = db.prepare('SELECT id FROM payments WHERE id<>? AND ocr_text LIKE ?').get(p.id, '%' + tid + '%');
+      if (row) { txnDup = { tid, id: row.id }; break; }
+    }
+    if (txnDup)
+      add('Transaction ID ထပ်နေမှု', 'bad', `Transaction နံပါတ် ${txnDup.tid} ကို အခြားငွေပေးချေမှု #${txnDup.id} တွင်လည်း တွေ့ပါသည်။`, 40);
+    else if (txnIds.length)
+      add('Transaction ID ထပ်နေမှု', 'ok', 'Transaction နံပါတ် ထပ်နေခြင်း မတွေ့ပါ။');
+  }
+
+  // 4) ပမာဏ field + အသုံးပြုသူ မှတ်တမ်း
+  if (p.amount !== PRICE_MMK)
+    add('မှတ်တမ်း ပမာဏ', 'bad', `မှတ်တမ်းပါ ပမာဏ ${p.amount} MMK သည် ${PRICE_MMK} MMK မဟုတ်ပါ။`, 30);
+  const userPays = db.prepare('SELECT status,created_at FROM payments WHERE user_id=? AND id<>?').all(p.user_id, p.id);
+  const rejected = userPays.filter(x => x.status === 'rejected').length;
+  const recent = userPays.filter(x => p.created_at - x.created_at < 864e5 && x.created_at <= p.created_at).length;
+  if (rejected >= 2) add('အသုံးပြုသူ မှတ်တမ်း', 'warn', `ဒီအသုံးပြုသူတွင် ပယ်ချခံရသော ငွေပေးချေမှု ${rejected} ခု ရှိပါသည်။`, 10);
+  if (recent >= 3) add('အသုံးပြုသူ မှတ်တမ်း', 'warn', `၂၄ နာရီအတွင်း ငွေပေးချေမှု ${recent + 1} ခု တင်ထားပါသည်။`, 10);
+  if (rejected < 2 && recent < 3) add('အသုံးပြုသူ မှတ်တမ်း', 'ok', 'သံသယဖြစ်ဖွယ် မှတ်တမ်း မတွေ့ပါ။');
+
+  score = Math.max(0, Math.min(100, score));
+  const verdict = score >= 80 ? 'likely_genuine' : score >= 55 ? 'review_carefully' : 'suspicious';
+  const verdictLabel = verdict === 'likely_genuine' ? '✅ မှန်ကန်နိုင်ခြေ မြင့်ပါသည်'
+    : verdict === 'review_carefully' ? '⚠️ သေချာစွာ မျက်မြင် စစ်ဆေးပါ'
+    : '❌ သံသယဖြစ်ဖွယ် — အတည်မပြုမီ သေချာစစ်ဆေးပါ';
+  const reasons = checks.filter(c => c.status === 'bad' || c.status === 'warn').map(c => c.label + ': ' + c.detail);
+  return {
+    paymentId: p.id, score, trustScore: score, riskScore: 100 - score,
+    verdict, verdictLabel,
+    summary: reasons.length ? reasons.join(' ') : 'စစ်ဆေးချက်အားလုံး ကိုက်ညီပါသည်။',
+    checks, reasons, metadata: meta,
+    ocrTextPreview: ocr ? ocr.slice(0, 600) : '',
+    disclaimer: 'ဤရလဒ်သည် External AI မဟုတ်ဘဲ စည်းမျဉ်းအခြေပြု အလိုအလျောက် (heuristic) စစ်ဆေးချက်သာ ဖြစ်ပါသည်။ နောက်ဆုံး ဆုံးဖြတ်ချက်မချမီ ပြေစာကို မျက်မြင် စစ်ဆေးပါ။',
+    checkedAt: now(),
+  };
+}
+app.post('/api/admin/payments/:id/check', requireAdmin, async (req, res) => {
+  const p = db.prepare('SELECT * FROM payments WHERE id=?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'ငွေပေးချေမှု မတွေ့ပါ။' });
+  try { res.json(await checkReceiptHeuristic(p)); }
+  catch (e) { console.error(e); res.status(500).json({ error: 'စစ်ဆေးမှု မအောင်မြင်ပါ။ ထပ်ကြိုးစားပါ။' }); }
+});
+app.get('/api/admin/payments/:id/check', requireAdmin, async (req, res) => {
+  const p = db.prepare('SELECT * FROM payments WHERE id=?').get(req.params.id);
+  if (!p) return res.status(404).json({ error: 'ငွေပေးချေမှု မတွေ့ပါ။' });
+  try { res.json(await checkReceiptHeuristic(p)); }
+  catch (e) { console.error(e); res.status(500).json({ error: 'စစ်ဆေးမှု မအောင်မြင်ပါ။ ထပ်ကြိုးစားပါ။' }); }
+});
+
 app.get('/api/admin/stats', requireAdmin, (req, res) => {
   const one = q => db.prepare(q).get().c;
   res.json({
@@ -370,6 +650,7 @@ app.get('/api/admin/stats', requireAdmin, (req, res) => {
     books: one('SELECT COUNT(*) c FROM books'),
     downloads: one('SELECT COUNT(*) c FROM download_events'),
     paidUsers: db.prepare('SELECT COUNT(*) c FROM users WHERE unlock_until>? AND is_admin=0').get(now()).c,
+    trialUsers: db.prepare('SELECT COUNT(*) c FROM users WHERE created_at>? AND is_admin=0').get(now() - TRIAL_MS).c,
     pendingPayments: one("SELECT COUNT(*) c FROM payments WHERE status='pending'"),
     totalIncome: db.prepare("SELECT COALESCE(SUM(amount),0) c FROM payments WHERE status='approved'").get().c,
     perBook: db.prepare('SELECT id,title,category,downloads FROM books ORDER BY downloads DESC LIMIT 50').all(),
