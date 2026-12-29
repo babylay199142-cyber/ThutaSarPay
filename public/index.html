@@ -6,7 +6,39 @@
 <style>
 :root{--orange:#F97316;--orange2:#FFB020;--navy:#0b2a5b;--navy2:#123a7d;--bg:#EEF2F9;--card:#fff;--text:#17233B;--muted:#64748B;--shadow:0 10px 30px rgba(11,42,91,.14)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:system-ui,'Noto Sans Myanmar',sans-serif;color:var(--text);background:radial-gradient(600px 300px at 110% -50px,rgba(249,115,22,.18),transparent 60%),radial-gradient(500px 260px at -10% 200px,rgba(11,42,91,.12),transparent 60%),var(--bg);min-height:100vh}
+body{margin:0;font-family:system-ui,'Noto Sans Myanmar',sans-serif;color:var(--text);min-height:100vh;
+background:linear-gradient(135deg,#071d42,#0b2a5b,#3b1d6e,#7c2d12,#0f4c5c,#071d42);background-size:350% 350%;animation:menuBg 26s ease-in-out infinite}
+@keyframes menuBg{0%{background-position:0% 40%}50%{background-position:100% 60%}100%{background-position:0% 40%}}
+body:before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+background-image:radial-gradient(2px 2px at 12% 18%,#fff,transparent),radial-gradient(1.5px 1.5px at 28% 62%,#ffe9c4,transparent),radial-gradient(2px 2px at 44% 30%,#fff,transparent),radial-gradient(1.5px 1.5px at 61% 74%,#cfe4ff,transparent),radial-gradient(2.5px 2.5px at 76% 16%,#fff,transparent),radial-gradient(1.5px 1.5px at 88% 48%,#ffe9c4,transparent),radial-gradient(2px 2px at 93% 82%,#fff,transparent),radial-gradient(1.5px 1.5px at 6% 86%,#cfe4ff,transparent),radial-gradient(1.5px 1.5px at 52% 90%,#fff,transparent),radial-gradient(2px 2px at 36% 8%,#ffe9c4,transparent);
+background-size:340px 340px;animation:twinkle 2.8s ease-in-out infinite alternate}
+@keyframes twinkle{from{opacity:.35}to{opacity:1}}
+header,.wrap{position:relative;z-index:1}
+.wrap>h2,.wrap>h3{color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.35)}
+.muted-light{color:#dbe7fa}
+.headRow{display:flex;align-items:center;gap:12px}
+.logoBox{width:56px;height:56px;flex:0 0 56px;border-radius:16px;background:linear-gradient(140deg,var(--orange),#ea580c);display:flex;align-items:center;justify-content:center;font-size:30px;box-shadow:0 10px 22px rgba(249,115,22,.45)}
+.headTitles{flex:1;min-width:0}
+#adminBtn{display:none;background:#ffffff26;border:1px solid #ffffff40;color:#fff;border-radius:99px;padding:10px 16px;font-weight:800;font-size:15px;backdrop-filter:blur(6px)}
+.menuPanel{background:rgba(7,29,66,.45);border:1px solid #ffffff22;border-radius:24px;padding:14px 12px 4px;margin-bottom:18px;backdrop-filter:blur(8px)}
+.viewTabs{display:flex;gap:10px;padding:2px 2px 12px}
+.viewTab{flex:1;border:0;border-radius:99px;padding:13px 6px;font-weight:800;font-size:15px;background:#ffffff2b;color:#e7eefa;transition:.2s;line-height:1.5}
+.viewTab.on{background:linear-gradient(120deg,var(--orange),#ea580c);color:#fff;box-shadow:0 10px 22px rgba(249,115,22,.45)}
+.sectionTitle{color:#fff;font-size:25px;margin:6px 2px 16px;text-shadow:0 2px 10px rgba(0,0,0,.35)}
+.catGrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;perspective:1200px}
+.catCard{border:0;text-align:left;color:#fff;border-radius:26px;padding:22px 18px;min-height:215px;display:flex;flex-direction:column;gap:10px;box-shadow:0 16px 34px rgba(0,0,0,.35);transition:.2s;font-family:inherit}
+.catCard:active{transform:scale(.97)}
+.catCard.navy{background:linear-gradient(150deg,#123a7d,#071d42)}
+.catCard.orange{background:linear-gradient(150deg,#fb923c,#ea580c)}
+.catCard.blue{background:linear-gradient(150deg,#0369a1,#0b2a5b)}
+.catCard .ic{font-size:44px;line-height:1}
+.catCard .t{font-size:21px;font-weight:900;line-height:1.55}
+.catCard .d{font-size:14.5px;line-height:1.7;color:#ffffffd9;flex:1}
+.countPill{align-self:flex-start;background:#ffffff33;border:1px solid #ffffff40;padding:6px 14px;border-radius:99px;font-weight:800;font-size:14px}
+.backBtn{background:#ffffff26;border:1px solid #ffffff40;color:#fff;border-radius:99px;padding:10px 18px;font-weight:800;margin-bottom:14px}
+.pageWrap{perspective:1400px}
+@keyframes pageFlip{0%{transform:rotateY(-72deg);opacity:.15;filter:brightness(.75)}55%{opacity:1}100%{transform:rotateY(0);opacity:1;filter:none}}
+.pageFlip{animation:pageFlip .65s cubic-bezier(.22,.8,.32,1);transform-origin:left center;backface-visibility:hidden}
 button{font-family:inherit;cursor:pointer}input,select,textarea{font-family:inherit;font-size:16px}
 #splash{position:fixed;inset:0;background:radial-gradient(500px 300px at 50% -60px,rgba(249,115,22,.45),transparent 65%),linear-gradient(165deg,#071D42,var(--navy) 55%,var(--navy2));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;z-index:50;overflow:hidden}
 #splash:before{content:"📖  🎧  📚  ✨";position:absolute;top:34px;letter-spacing:18px;font-size:22px;opacity:.55}
@@ -23,7 +55,7 @@ header .tag{color:#FFC48A;font-size:14px;margin-top:3px;font-weight:700}
 #userLine{margin-top:8px;display:inline-block;background:#ffffff1f;border:1px solid #ffffff30;padding:5px 12px;border-radius:99px;font-size:13px!important}
 .wrap{max-width:960px;margin:auto;padding:16px 14px 150px}
 .wrap>h2{color:var(--navy);font-size:24px;margin:8px 2px 14px}
-.search{width:100%;padding:16px 18px;border-radius:18px;border:2px solid transparent;background:#fff;box-shadow:var(--shadow);margin:4px 0 14px;outline:none}
+.search{width:100%;padding:16px 20px;border-radius:99px;border:2px solid transparent;background:#fff;box-shadow:var(--shadow);margin:4px 0 14px;outline:none}
 .search:focus{border-color:var(--orange)}
 .chips{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 14px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
@@ -82,7 +114,10 @@ select.speed option{color:#17233B}
 <div class="bar"><i id="splashBar"></i></div><p id="splashCount">၁၀ စက္ကန့်</p>
 <button class="btn" style="max-width:320px" onclick="hideSplash()">စတင်အသုံးပြုရန်</button></div>
 
-<header><h1>📚 သုတစာပေ</h1><div class="tag">🎧 အသံဇာတ်လမ်း • 📖 စာပေ • 🎨 ရုပ်ပြ</div><div id="userLine" class="muted" style="color:#CBD5E1"></div></header>
+<header><div class="headRow"><div class="logoBox">📖</div>
+<div class="headTitles"><h1>သုတစာပေ</h1><div class="tag">အသံစာအုပ်များ အခမဲ့ နားဆင်ရန်</div></div>
+<button id="adminBtn" onclick="go('admin')">⚙ Admin</button></div>
+<div id="userLine" class="muted" style="color:#CBD5E1"></div></header>
 <div class="wrap" id="main"></div>
 
 <div id="player"><b id="pTitle"></b>
@@ -104,6 +139,8 @@ select.speed option{color:#17233B}
 const $=id=>document.getElementById(id);
 let token=localStorage.getItem('ts_token')||'', user=null, books=[], categories=[], accounts={}, price=5000;
 let tab='home', cat='အားလုံး', query='', playlist=[], trackIdx=-1, pollTimer=null;
+let homeView='main', selectedCat=null;
+const CATMETA={'သရဲ/တစ္ဆေအသံဇာတ်လမ်း':['👻','ရင်ခုန်စရာ ညဇာတ်လမ်းများ','navy'],'ရုပ်ပြစာပေ':['🖼','ရုပ်ပြများနှင့် ဖတ်ရှုရန်','orange'],'ဝတ္ထုစာပေ':['📘','ဝတ္ထုရှည်များ နားထောင်/ဖတ်ရှုရန်','blue'],'အခြားအသံဇာတ်လမ်း':['🎧','အမျိုးမျိုး အသံဇာတ်လမ်းများ','orange']};
 const mmNum=n=>String(n).replace(/\d/g,d=>'၀၁၂၃၄၅၆၇၈၉'[d]);
 let splashLeft=10;
 const splashTimer=setInterval(()=>{splashLeft--; $('splashBar').style.width=((10-splashLeft)*10)+'%';
@@ -119,6 +156,7 @@ function tabs(){const t=[['home','🏠 ပင်မ'],['my','📖 ကျွန�
  if(user&&user.isAdmin)t.push(['admin','🛠 Admin']);
  t.push(['account',user?'👤 အကောင့်':'🔑 ဝင်ရန်']);
  $('tabs').innerHTML=t.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+ $('adminBtn').style.display=(user&&user.isAdmin)?'block':'none';
  $('userLine').textContent=user?('မင်္ဂလာပါ '+user.name+(user.unlocked?' • Unlock ရထားပါသည်':'')):'အကောင့်ဝင်၍ အသုံးပြုပါ';}
 function go(k){tab=k;clearInterval(pollTimer);render();}
 function bookCard(b){return `<div class="card">${b.coverUrl?`<img src="${b.coverUrl}">`:'<img alt="">'}
@@ -129,19 +167,51 @@ function bookCard(b){return `<div class="card">${b.coverUrl?`<img src="${b.cover
  ${b.hasPdf?`<button class="btn navy" onclick="readBook(${b.id})">📖 ဖတ်ရှုရန်</button>`:''}
  ${user?`<button class="btn ghost" onclick="fav(${b.id})">⭐ အကြိုက်ဆုံး</button>`:''}</div>`}
 function render(){tabs();const m=$('main');
- if(tab==='home'){const cats=['အားလုံး',...categories];
-  const list=books.filter(b=>(cat==='အားလုံး'||b.category===cat)&&
-   (b.title+b.author+b.category).toLowerCase().includes(query.toLowerCase()));
-  m.innerHTML=`<input class="search" placeholder="🔍 စာအုပ်၊ စာရေးသူ ရှာရန်" value="${esc(query)}" oninput="query=this.value;renderList()">
-  <div class="chips">${cats.map(c=>`<button class="chip ${cat===c?'on':''}" onclick="cat='${c}';render()">${c}</button>`).join('')}</div>
-  <div id="list" class="grid flip">${list.map(bookCard).join('')||'<p class="muted">စာအုပ် မရှိသေးပါ။</p>'}</div>`;}
+ if(tab==='home'){renderHome();}
  else if(tab==='my')renderMy();
  else if(tab==='pay')renderPay();
  else if(tab==='account')renderAccount();
  else if(tab==='admin')renderAdmin();}
+
+function setView(v){homeView=v;selectedCat=null;render();}
+function openCat(c){selectedCat=c;cat=c;render();}
+function closeCat(){selectedCat=null;cat='အားလုံး';render();}
+function renderHome(){const m=$('main');
+ const vt=[['main','🏠 ပင်မ'],['fav','🤍 အကြိုက်ဆုံး'],['new','🕐 မကြားသေးမိ']];
+ let body='';
+ if(query){const list=books.filter(b=>(b.title+b.author+b.category).toLowerCase().includes(query.toLowerCase()));
+  body=`<h2 class="sectionTitle">🔍 ရှာဖွေမှုရလဒ်</h2><div class="pageWrap"><div id="list" class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">မတွေ့ပါ။</p>'}</div></div>`;}
+ else if(selectedCat){const list=books.filter(b=>b.category===selectedCat);
+  body=`<button class="backBtn" onclick="closeCat()">← ကဏ္ဍများ</button>
+  <h2 class="sectionTitle">${(CATMETA[selectedCat]||['📚'])[0]} ${esc(selectedCat)}</h2>
+  <div class="pageWrap"><div id="list" class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">ဤကဏ္ဍတွင် စာအုပ် မရှိသေးပါ။</p>'}</div></div>`;}
+ else if(homeView==='main'){
+  body=`<h2 class="sectionTitle">ကဏ္ဍ ရွေးချယ်ပါ</h2><div class="catGrid pageFlip">${categories.map(c=>{
+   const meta=CATMETA[c]||['📚','','navy'];const n=books.filter(b=>b.category===c).length;
+   return `<button class="catCard ${meta[2]}" onclick="openCat('${c}')"><span class="ic">${meta[0]}</span>
+   <span class="t">${esc(c)}</span><span class="d">${meta[1]}</span>
+   <span class="countPill">စာအုပ် ${mmNum(n)} အုပ်</span></button>`}).join('')}</div>
+  <h2 class="sectionTitle" style="margin-top:26px">📚 စာအုပ်အားလုံး</h2>
+  <div class="pageWrap"><div id="list" class="grid">${books.map(bookCard).join('')||'<p class="muted-light">စာအုပ် မရှိသေးပါ။</p>'}</div></div>`;}
+ else{body=`<div id="list"><p class="muted-light">ခဏစောင့်ပါ…</p></div>`;}
+ m.innerHTML=`<div class="menuPanel">
+  <input class="search" placeholder="🔍 စာအုပ်အမည်၊ စာရေးသူ၊ အခန်း ရှာရန်…" value="${esc(query)}" oninput="query=this.value;renderHomeKeepFocus()">
+  <div class="viewTabs">${vt.map(([k,l])=>`<button class="viewTab ${homeView===k&&!selectedCat?'on':''}" onclick="setView('${k}')">${l}</button>`).join('')}</div></div>`+body;
+ if(!query&&!selectedCat&&homeView!=='main')fillViewList();}
+function renderHomeKeepFocus(){const v=query;renderHome();const el=document.querySelector('.search');
+ el.focus();el.setSelectionRange(v.length,v.length);}
+async function fillViewList(){const el=$('list');if(!el)return;
+ if(homeView==='fav'){if(!user){el.innerHTML='<p class="muted-light">အကြိုက်ဆုံးစာရင်းအတွက် အကောင့်ဝင်ပါ။</p><button class="btn" onclick="go(\'account\')">အကောင့်ဝင်ရန်</button>';return;}
+  try{const d=await api('/api/my/library');const list=d.items.filter(x=>x.favorite);
+   el.innerHTML=`<h2 class="sectionTitle">🤍 အကြိုက်ဆုံး</h2><div class="pageWrap"><div class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">အကြိုက်ဆုံး မရှိသေးပါ။ စာအုပ်မှာ ⭐ နှိပ်ပြီး ထည့်ပါ။</p>'}</div></div>`;}
+  catch(e){el.innerHTML='<p class="muted-light">'+esc(e.message)+'</p>';}}
+ else if(homeView==='new'){let heard=new Set();
+  if(user){try{const d=await api('/api/my/library');heard=new Set(d.items.map(x=>x.id));}catch(e){}}
+  const list=books.filter(b=>!heard.has(b.id));
+  el.innerHTML=`<h2 class="sectionTitle">🕐 မကြားသေးမိ</h2><div class="pageWrap"><div class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">အားလုံး နားထောင်ပြီးပါပြီ။</p>'}</div></div>`;}}
 function renderList(){const list=books.filter(b=>(cat==='အားလုံး'||b.category===cat)&&
  (b.title+b.author+b.category).toLowerCase().includes(query.toLowerCase()));
- $('list').innerHTML=list.map(bookCard).join('')||'<p class="muted">မတွေ့ပါ။</p>';}
+ if($('list'))$('list').innerHTML=list.map(bookCard).join('')||'<p class="muted-light">မတွေ့ပါ။</p>';}
 function needLogin(){if(user)return false;tab='account';render();alert('အရင်ဆုံး အကောင့်ဝင်ပါ။');return true;}
 function playBook(id){const b=books.find(x=>x.id===id);if(!b)return;
  if(b.locked){if(needLogin())return;tab='pay';render();return;}
