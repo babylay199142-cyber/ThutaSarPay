@@ -168,7 +168,8 @@ function bookRow(b, user) {
   return { id: b.id, title: b.title, author: b.author, chapter: b.chapter,
     description: b.description, category: b.category, paid: !!b.paid, locked: !unlocked,
     hasAudio: !!b.audio_file, hasPdf: !!b.pdf_file,
-    coverUrl: b.cover_file ? '/api/books/' + b.id + '/cover' : null,
+    coverUrl: b.cover_file ? '/api/books/' + b.id + '/cover?v=' +
+      crypto.createHash('sha256').update(b.cover_file).digest('hex').slice(0, 8) : null,
     downloads: b.downloads, createdAt: b.created_at };
 }
 app.get('/api/books', (req, res) => {
@@ -278,7 +279,8 @@ app.get('/api/books/:id/:kind(audio|pdf)', (req, res) => {
   if (!file) return res.status(404).json({ error: 'ဖိုင် မရှိပါ။' });
   if (b.paid && !hasAccess(req.user))
     return res.status(403).json({ error: 'ဒီကဏ္ဍကို Unlock လုပ်ရန် လိုအပ်ပါသည်။ (၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် ကုန်သွားပါပြီ သို့မဟုတ် အကောင့်မဝင်ရသေးပါ)' });
-  if (!req.headers.range || /^bytes=0-/.test(req.headers.range)) {
+  const isThumb = req.query.thumb === '1' || req.query.preview === '1';
+  if (!isThumb && (!req.headers.range || /^bytes=0-/.test(req.headers.range))) {
     db.prepare('UPDATE books SET downloads=downloads+1 WHERE id=?').run(b.id);
     db.prepare('INSERT INTO download_events(user_id,book_id,kind,created_at) VALUES(?,?,?,?)')
       .run(req.user ? req.user.id : null, b.id, req.params.kind, now());
