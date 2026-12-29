@@ -140,7 +140,6 @@ header .tag{color:#ffe9a8;text-shadow:0 1px 0 #7a5200,0 2px 8px rgba(0,0,0,.6)}
 #readerHead{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:linear-gradient(120deg,#071d42,#123a7d);color:#fff}
 #readerTitle{flex:1;min-width:0;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #readerClose{flex:0 0 48px;width:48px;height:48px;border-radius:50%;border:1px solid #ffffff40;background:#ffffff26;color:#fff;font-size:20px;font-weight:900}
-#readerFrame{flex:1;width:100%;border:0;background:#fff}
 #readerFoot{padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#071d42;text-align:center}
 #readerFoot a{color:#ffe9a8;font-size:13px}
 /* ===== Admin dashboard ===== */
@@ -199,6 +198,33 @@ nav.tabs{bottom:calc(10px + env(safe-area-inset-bottom))}
 }
 @media(max-width:380px){.catGrid{grid-template-columns:1fr}.catCard{min-height:190px}.grid{grid-template-columns:1fr 1fr}.payGrid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){body,#splash .logo{animation:none}}
+/* ===== Trial banner ===== */
+.trialBanner{background:linear-gradient(120deg,#f59e0b,#f97316);color:#fff;border-radius:20px;padding:16px 18px;margin:0 0 16px;font-weight:800;line-height:1.8;box-shadow:0 14px 30px rgba(249,115,22,.4)}
+.trialBanner small{display:block;font-weight:600;color:#fff7e6}
+/* ===== Audio stop ===== */
+.controls button.stopBtn{background:#dc2626;border-color:#fca5a5;font-weight:900}
+/* ===== PDF.js reader ===== */
+#readerBody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;background:#1e293b;padding:12px 8px;text-align:center}
+#pdfCanvas{display:none;margin:0 auto;background:#fff;box-shadow:0 10px 34px rgba(0,0,0,.55);border-radius:4px}
+#readerLoading{color:#ffeec2;padding:48px 16px;line-height:2;font-weight:700}
+.spinner{width:52px;height:52px;margin:0 auto 14px;border-radius:50%;border:6px solid #ffffff33;border-top-color:var(--orange);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#readerError{display:none;color:#fecaca;padding:28px 18px;line-height:1.9;font-weight:700}
+#readerControls{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:#071d42;color:#fff}
+#readerControls button{min-width:52px;min-height:48px;border-radius:14px;border:1px solid #ffffff40;background:#ffffff22;color:#fff;font-size:17px;font-weight:900;padding:8px 12px}
+#readerControls button:disabled{opacity:.4}
+#pdfPageInput{width:64px;min-height:48px;text-align:center;border-radius:14px;border:1px solid #ffffff40;background:#fff;color:var(--navy);font-weight:900;font-size:16px}
+#pdfPageInfo{font-weight:800;color:#ffeec2;min-width:76px;text-align:center}
+#readerFoot{padding:0 12px 10px;background:#071d42;text-align:center}
+#readerFoot a{color:#ffe9a8;font-size:14px;font-weight:700}
+/* ===== Receipt check result ===== */
+.checkBtn{background:linear-gradient(120deg,#7c3aed,#db2777)!important;box-shadow:0 8px 18px rgba(124,58,237,.35)!important}
+.checkResult{margin-top:12px;border-radius:18px;padding:16px;line-height:1.8;border:2px solid #e2e8f0;background:#f8faff}
+.checkResult.good{border-color:#16a34a;background:#f0fdf4}.checkResult.mid{border-color:#f59e0b;background:#fffbeb}.checkResult.bad{border-color:#dc2626;background:#fef2f2}
+.checkScore{font-size:34px;font-weight:900;color:var(--navy)}
+.checkItem{padding:8px 0;border-bottom:1px dashed #cbd5e1}.checkItem:last-child{border-bottom:0}
+.checkItem b{color:var(--navy)}
+.heuristicNote{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.7}
 </style></head><body>
 <div id="splash"><div class="logo">📚</div><h1>သုတစာပေ</h1>
 <p>မင်္ဂလာပါ စာပေသုတ Application အားအသုံးပြုသည့်အတွက်ကျေးဇူးအထူးတင်ရှိပါသည်။ နားထောင်လိုသည့် ကဏ္ဍအလိုက်ကိုယ်တိုင်ရှာဖွေလေ့လာဖတ်ရှုနိုင်ပြီး အသံဖိုင်များလည်း လွယ်ကူစွာနားဆင်နိုင်ရန်ပြုလုပ်ပေးထားပါသည်။ ကျေးဇူးတင်ပါသည်</p>
@@ -220,14 +246,28 @@ nav.tabs{bottom:calc(10px + env(safe-area-inset-bottom))}
 <button onclick="skip(15)">+15</button>
 <button onclick="nextTrack()" title="Next">⏭</button>
 <button onclick="replay()" title="Replay">↺</button>
+<button class="stopBtn" onclick="stopPlayer()" title="ရပ်ပြီး ပိတ်ရန်" aria-label="အသံရပ်ပြီး Player ပိတ်ရန်">⏹</button>
 <select class="speed" id="speed" onchange="setSpeed()"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
 </div><audio id="audio" preload="metadata"></audio></div>
 
 <button id="playerMini" onclick="showPlayer()" aria-label="Player ပြန်ဖွင့်ရန်"><span class="miniIc" id="miniIc">🎧</span><span class="miniTitle" id="miniTitle">နားဆင်နေသည်</span></button>
 <div id="reader" role="dialog" aria-label="စာအုပ်ဖတ်ရှုရန်"><div id="readerHead"><div id="readerTitle"></div>
 <button id="readerClose" onclick="closeReader()" aria-label="ပိတ်ရန်">✕</button></div>
-<iframe id="readerFrame" title="စာအုပ်"></iframe>
-<div id="readerFoot"><a id="readerOpen" href="#" target="_blank" rel="noopener">မပေါ်ပါက ဒီနေရာနှိပ်၍ ဖွင့်ပါ</a></div></div>
+<div id="readerBody">
+ <div id="readerLoading"><div class="spinner"></div><div id="readerLoadingText">စာအုပ် ဖွင့်နေပါသည်… ခဏစောင့်ပါ။</div></div>
+ <div id="readerError"></div>
+ <canvas id="pdfCanvas"></canvas>
+</div>
+<div id="readerControls">
+ <button id="pdfPrev" onclick="pdfPrevPage()" aria-label="ယခင်စာမျက်နှာ">◀</button>
+ <input id="pdfPageInput" type="number" min="1" value="1" aria-label="စာမျက်နှာ နံပါတ်" onchange="pdfGoPage(this.value)">
+ <span id="pdfPageInfo">- / -</span>
+ <button id="pdfNext" onclick="pdfNextPage()" aria-label="နောက်စာမျက်နှာ">▶</button>
+ <button onclick="pdfZoomBy(-0.25)" aria-label="ချုံ့ရန်">−</button>
+ <button onclick="pdfFitWidth()" aria-label="အကျယ်အပြည့်">အကျယ်အပြည့်</button>
+ <button onclick="pdfZoomBy(0.25)" aria-label="ချဲ့ရန်">+</button>
+</div>
+<div id="readerFoot"><a id="readerOpen" href="#" target="_blank" rel="noopener">မပေါ်ပါက ဒီနေရာနှိပ်၍ ဖွင့်ပါ (Fallback)</a></div></div>
 <nav class="tabs" id="tabs"></nav>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 
@@ -236,6 +276,8 @@ const $=id=>document.getElementById(id);
 let token=localStorage.getItem('ts_token')||'', user=null, books=[], categories=[], accounts={}, price=5000;
 let tab='home', cat='အားလုံး', query='', playlist=[], trackIdx=-1, pollTimer=null;
 let homeView='main', selectedCat=null;
+let checkResults={}, checkingId=null;
+let pdfDoc=null,pdfPageNum=1,pdfZoom=1,pdfRendering=false,pdfPendingPage=null,pdfRenderTask=null,pdfLoadTask=null,pdfJsPromise=null;
 const CATMETA={'သရဲ/တစ္ဆေအသံဇာတ်လမ်း':['/img/ghost.webp','ရင်ခုန်စရာ ညဇာတ်လမ်းများ','navy'],'ရုပ်ပြစာပေ':['/img/comic.webp','ရုပ်ပြများနှင့် ဖတ်ရှုရန်','orange'],'ဝတ္ထုစာပေ':['/img/novel.webp','ဝတ္ထုရှည်များ နားထောင်/ဖတ်ရှုရန်','blue'],'အခြားအသံဇာတ်လမ်း':['/img/audio.webp','အမျိုးမျိုး အသံဇာတ်လမ်းများ','orange']};
 const mmNum=n=>String(n).replace(/\d/g,d=>'၀၁၂၃၄၅၆၇၈၉'[d]);
 let splashLeft=10;
@@ -253,10 +295,20 @@ function tabs(){const t=[['home','🏠 ပင်မ'],['my','📖 ကျွန�
  t.push(['account',user?'👤 အကောင့်':'🔑 ဝင်ရန်']);
  $('tabs').innerHTML=t.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
  $('adminBtn').style.display=(user&&user.isAdmin)?'block':'none';
- $('userLine').textContent=user?('မင်္ဂလာပါ '+user.name+(user.unlocked?' • Unlock ရထားပါသည်':'')):'အကောင့်ဝင်၍ အသုံးပြုပါ';}
+ $('userLine').textContent=user?('မင်္ဂလာပါ '+user.name+(trialActive()?' • 🎁 အခမဲ့ စမ်းသုံးခွင့် ကျန် '+trialRemainingText()
+   :(paidUnlocked()?' • Unlock ရထားပါသည်':''))):'အကောင့်ဝင်၍ အသုံးပြုပါ — အကောင့်အသစ် ၂၄ နာရီ အခမဲ့ စမ်းသုံးနိုင်ပါသည်';}
+function paidUnlocked(){return !!(user&&(user.paidUnlocked||(user.unlockUntil&&user.unlockUntil>Date.now())));}
+function trialActive(){return !!(user&&user.trialActive&&user.trialUntil&&user.trialUntil>Date.now());}
+function trialRemainingText(){if(!user||!user.trialUntil)return '';
+ const ms=Math.max(0,user.trialUntil-Date.now());const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000);
+ return mmNum(h)+' နာရီ '+mmNum(m)+' မိနစ်';}
+function trialBanner(){if(!trialActive())return '';
+ return `<div class="trialBanner">🎁 ၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် ရထားပါသည် — ကျန်ချိန် ${trialRemainingText()}
+ <small>သရဲ/တစ္ဆေအသံဇာတ်လမ်းနှင့် ရုပ်ပြစာပေအပါအဝင် ကဏ္ဍအားလုံးကို အခမဲ့ နားထောင်/ဖတ်ရှုနိုင်ပါသည်။ စမ်းသုံးခွင့် ကုန်လျှင် တစ်လ ${price.toLocaleString()} MMK ဖြင့် Unlock လုပ်နိုင်ပါသည်။</small></div>`;}
+setInterval(()=>{if(user&&user.trialActive){if(trialActive())tabs();else load();}},60000);
 function go(k){tab=k;clearInterval(pollTimer);render();}
 function bookCard(b){return `<div class="card">${b.coverUrl?`<img src="${b.coverUrl}">`:'<img alt="">'}
- <span class="badge ${b.paid?'paid':'free'}">${b.paid?(b.locked?'🔒 Paid':'✅ Unlock'):'အခမဲ့'}</span>
+ <span class="badge ${b.paid?'paid':'free'}">${b.paid?(b.locked?'🔒 Paid':(trialActive()&&!paidUnlocked()?'🎁 Trial အခမဲ့':'✅ Unlock')):'အခမဲ့'}</span>
  <h3>${esc(b.title)}</h3><div class="muted">${esc(b.author)} ${esc(b.chapter)}<br>${esc(b.category)}</div>
  <p class="muted">${esc(b.description)}</p>
  ${b.hasAudio?`<button class="btn" onclick="playBook(${b.id})">▶ နားထောင်ရန်</button>`:''}
@@ -290,7 +342,7 @@ function renderHome(){const m=$('main');
   <h2 class="sectionTitle gold3d" style="margin-top:26px">စာအုပ်အားလုံး</h2>
   <div class="pageWrap"><div id="list" class="grid">${books.map(bookCard).join('')||'<p class="muted-light">စာအုပ် မရှိသေးပါ။</p>'}</div></div>`;}
  else{body=`<div id="list"><p class="muted-light">ခဏစောင့်ပါ…</p></div>`;}
- m.innerHTML=`<div class="menuPanel">
+ m.innerHTML=trialBanner()+`<div class="menuPanel">
   <input class="search" placeholder="🔍 စာအုပ်အမည်၊ စာရေးသူ၊ အခန်း ရှာရန်…" value="${esc(query)}" oninput="query=this.value;renderHomeKeepFocus()">
   <div class="viewTabs">${vt.map(([k,l])=>`<button class="viewTab ${homeView===k&&!selectedCat?'on':''}" onclick="setView('${k}')">${l}</button>`).join('')}</div></div>`+body;
  if(!query&&!selectedCat&&homeView!=='main')fillViewList();}
@@ -316,6 +368,9 @@ function playBook(id){const b=books.find(x=>x.id===id);if(!b)return;
 function syncPlayerUI(){const a=$('audio'),b=playlist[trackIdx];
  $('playBtn').textContent=a.paused?'▶':'⏸';$('miniIc').textContent=a.paused?'▶':'⏸';
  if(b){$('pTitle').textContent=b.title;$('miniTitle').textContent=b.title;}}
+function stopPlayer(){const a=$('audio');try{a.pause();a.removeAttribute('src');a.load();}catch(e){}
+ playlist=[];trackIdx=-1;$('seek').value=0;$('playBtn').textContent='▶';$('miniIc').textContent='🎧';
+ $('player').classList.remove('show');$('playerMini').classList.remove('show');}
 function hidePlayer(){$('player').classList.remove('show');
  if(playlist[trackIdx])$('playerMini').classList.add('show');syncPlayerUI();}
 function showPlayer(){$('playerMini').classList.remove('show');
@@ -335,14 +390,78 @@ $('audio').addEventListener('timeupdate',e=>{const a=e.target;if(a.duration)$('s
 $('audio').addEventListener('ended',nextTrack);
 $('audio').addEventListener('play',syncPlayerUI);$('audio').addEventListener('pause',syncPlayerUI);
 $('seek').addEventListener('input',e=>{const a=$('audio');if(a.duration)a.currentTime=e.target.value/100*a.duration});
-function readBook(id){const b=books.find(x=>x.id===id);if(!b)return;
+const PDFJS_CDN='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+const PDFJS_WORKER='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+function loadPdfJs(){if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+ if(pdfJsPromise)return pdfJsPromise;
+ pdfJsPromise=new Promise((resolve,reject)=>{const sc=document.createElement('script');
+  sc.src=PDFJS_CDN;sc.onload=()=>{if(window.pdfjsLib){window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_WORKER;resolve(window.pdfjsLib);}
+   else reject(new Error('PDF.js မရပါ'));};
+  sc.onerror=()=>{pdfJsPromise=null;reject(new Error('PDF.js ဒေါင်းလုပ် မရပါ (အင်တာနက် စစ်ဆေးပါ)'));};
+  document.head.appendChild(sc);});
+ return pdfJsPromise;}
+function pdfSetLoading(txt){$('readerLoading').style.display='block';$('readerError').style.display='none';
+ $('pdfCanvas').style.display='none';if(txt)$('readerLoadingText').textContent=txt;}
+function pdfShowError(msg){$('readerLoading').style.display='none';$('pdfCanvas').style.display='none';
+ const e=$('readerError');e.style.display='block';
+ e.innerHTML='⚠️ '+esc(msg)+'<br>အောက်က «မပေါ်ပါက ဒီနေရာနှိပ်၍ ဖွင့်ပါ» လင့်ခ်ဖြင့် တိုက်ရိုက် ဖွင့်ကြည့်ပါ။';}
+function pdfUpdateControls(){const total=pdfDoc?pdfDoc.numPages:0;
+ $('pdfPageInfo').textContent=total?(mmNum(pdfPageNum)+' / '+mmNum(total)):'- / -';
+ $('pdfPageInput').value=pdfPageNum;$('pdfPageInput').max=total||1;
+ $('pdfPrev').disabled=!pdfDoc||pdfPageNum<=1;$('pdfNext').disabled=!pdfDoc||pdfPageNum>=total;}
+async function pdfRenderPage(num){if(!pdfDoc)return;
+ if(pdfRendering){pdfPendingPage=num;return;}
+ pdfRendering=true;pdfPageNum=Math.min(Math.max(1,num),pdfDoc.numPages);pdfUpdateControls();
+ try{const page=await pdfDoc.getPage(pdfPageNum);
+  const body=$('readerBody');const availW=Math.max(280,body.clientWidth-16);
+  const base=page.getViewport({scale:1});
+  const fitScale=availW/base.width;               // zoom fit width
+  const scale=fitScale*pdfZoom;
+  const viewport=page.getViewport({scale});
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const canvas=$('pdfCanvas');const ctx=canvas.getContext('2d');
+  canvas.width=Math.floor(viewport.width*dpr);canvas.height=Math.floor(viewport.height*dpr);
+  canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.height=Math.floor(viewport.height)+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(pdfRenderTask){try{pdfRenderTask.cancel();}catch(e){}}
+  pdfRenderTask=page.render({canvasContext:ctx,viewport});
+  await pdfRenderTask.promise;
+  $('readerLoading').style.display='none';$('readerError').style.display='none';canvas.style.display='block';
+  body.scrollTop=0;
+ }catch(e){if(e&&e.name!=='RenderingCancelledException')pdfShowError('စာမျက်နှာ ပြသ၍ မရပါ။ '+(e.message||''));}
+ pdfRendering=false;pdfRenderTask=null;pdfUpdateControls();
+ if(pdfPendingPage!==null&&pdfPendingPage!==pdfPageNum){const n=pdfPendingPage;pdfPendingPage=null;pdfRenderPage(n);}
+ else pdfPendingPage=null;}
+function pdfPrevPage(){if(pdfDoc&&pdfPageNum>1)pdfRenderPage(pdfPageNum-1);}
+function pdfNextPage(){if(pdfDoc&&pdfPageNum<pdfDoc.numPages)pdfRenderPage(pdfPageNum+1);}
+function pdfGoPage(v){const n=parseInt(v,10);if(pdfDoc&&n>=1)pdfRenderPage(n);}
+function pdfZoomBy(d){pdfZoom=Math.min(3,Math.max(0.5,Math.round((pdfZoom+d)*100)/100));pdfRenderPage(pdfPageNum);}
+function pdfFitWidth(){pdfZoom=1;pdfRenderPage(pdfPageNum);}
+let pdfResizeTimer=null;
+window.addEventListener('resize',()=>{if(!pdfDoc||!$('reader').classList.contains('open'))return;
+ clearTimeout(pdfResizeTimer);pdfResizeTimer=setTimeout(()=>pdfRenderPage(pdfPageNum),300);});
+async function readBook(id){const b=books.find(x=>x.id===id);if(!b)return;
  if(b.locked){if(needLogin())return;tab='pay';render();return;}
  const url='/api/books/'+id+'/pdf'+(token?'?token='+encodeURIComponent(token):'');
- $('readerTitle').textContent='📖 '+b.title;$('readerFrame').src=url;$('readerOpen').href=url;
+ $('readerTitle').textContent='📖 '+b.title;$('readerOpen').href=url;
  $('reader').classList.add('open');document.body.style.overflow='hidden';
- if(user)api('/api/my/library/'+id,{method:'POST',body:{}}).catch(()=>{});}
-function closeReader(){$('reader').classList.remove('open');$('readerFrame').src='about:blank';
- document.body.style.overflow='';}
+ pdfDoc=null;pdfPageNum=1;pdfZoom=1;pdfPendingPage=null;pdfUpdateControls();
+ pdfSetLoading('စာအုပ် ဖွင့်နေပါသည်… ခဏစောင့်ပါ။');
+ if(user)api('/api/my/library/'+id,{method:'POST',body:{}}).catch(()=>{});
+ try{const pdfjsLib=await loadPdfJs();
+  pdfLoadTask=pdfjsLib.getDocument({url});
+  pdfLoadTask.onProgress=pr=>{if(pr&&pr.total)
+   $('readerLoadingText').textContent='စာအုပ် ဒေါင်းလုပ်လုပ်နေပါသည်… '+mmNum(Math.min(100,Math.round(pr.loaded/pr.total*100)))+'%';};
+  pdfDoc=await pdfLoadTask.promise;pdfLoadTask=null;
+  pdfSetLoading('စာမျက်နှာ ပြင်ဆင်နေပါသည်…');
+  await pdfRenderPage(1);
+ }catch(e){pdfShowError('စာအုပ် ဖွင့်၍ မရပါ။ '+(e&&e.message?e.message:''));}}
+function closeReader(){$('reader').classList.remove('open');document.body.style.overflow='';
+ if(pdfRenderTask){try{pdfRenderTask.cancel();}catch(e){}pdfRenderTask=null;}
+ if(pdfLoadTask){try{pdfLoadTask.destroy();}catch(e){}pdfLoadTask=null;}
+ if(pdfDoc){try{pdfDoc.destroy();}catch(e){}pdfDoc=null;}
+ pdfRendering=false;pdfPendingPage=null;
+ const c=$('pdfCanvas');c.style.display='none';c.width=0;c.height=0;}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('reader').classList.contains('open'))closeReader();});
 async function fav(id){if(needLogin())return;await api('/api/my/library/'+id,{method:'POST',body:{favorite:true}});alert('အကြိုက်ဆုံးစာရင်းသို့ ထည့်ပြီးပါပြီ။');}
 async function renderMy(){if(!user){$('main').innerHTML='<p class="muted">အကောင့်ဝင်ပါ။</p>';return;}
@@ -350,9 +469,9 @@ async function renderMy(){if(!user){$('main').innerHTML='<p class="muted">အက
  $('main').innerHTML='<h2 class="gold3d">ကျွန်ုပ်၏ စာအုပ်များ</h2><div class="grid flip">'+
   (d.items.map(bookCard).join('')||'<p class="muted">မရှိသေးပါ။</p>')+'</div>';}
 function renderPay(){if(!user){$('main').innerHTML='<p class="muted">ငွေပေးချေရန် အကောင့်ဝင်ပါ။</p><button class="btn" onclick="go(\'account\')">အကောင့်ဝင်ရန်</button>';return;}
- $('main').innerHTML=`<h2 class="gold3d">Paid Unlock — တစ်လ ${price.toLocaleString()} MMK</h2>
+ $('main').innerHTML=trialBanner()+`<h2 class="gold3d">Paid Unlock — တစ်လ ${price.toLocaleString()} MMK</h2>
  <p class="muted">သရဲ/တစ္ဆေအသံဇာတ်လမ်းနှင့် ရုပ်ပြစာပေကဏ္ဍများအတွက် ဖြစ်ပါသည်။ ကျန်ကဏ္ဍများ အခမဲ့ပါ။</p>
- ${user.unlocked?'<div class="ok">✅ Unlock ရထားပါသည်။ သက်တမ်း: '+new Date(user.unlockUntil).toLocaleDateString()+'</div>':''}
+ ${paidUnlocked()?'<div class="ok">✅ Unlock ရထားပါသည်။ သက်တမ်း: '+new Date(user.unlockUntil).toLocaleDateString()+'</div>':''}
  ${Object.entries(accounts).map(([k,a])=>`<div class="card" style="margin:12px 0"><h3>${a.label}</h3>
   <p>အကောင့်အမည်: <b>${a.name}</b><br>နံပါတ်: <b>${a.number}</b></p>
   <button class="btn ghost" onclick="navigator.clipboard.writeText('${a.number}');alert('နံပါတ် ကူးပြီးပါပြီ။')">နံပါတ် ကူးရန်</button></div>`).join('')}
@@ -369,9 +488,10 @@ async function submitPay(){const f=$('receipt').files[0];if(!f)return alert('ပ
   $('payMsg').innerHTML='<div class="'+(d.status==='approved'?'ok':'err')+'">'+esc(d.note)+'</div>';load();}
  catch(e){$('payMsg').innerHTML='<div class="err">'+esc(e.message)+'</div>';}}
 function renderAccount(){if(user){$('main').innerHTML=`<div class="card"><h2>👤 ${esc(user.name)}</h2>
- <p class="muted">${esc(user.loginId)}<br>${user.unlocked?'✅ Unlock သက်တမ်း: '+new Date(user.unlockUntil).toLocaleDateString():'Paid Unlock မရသေးပါ'}</p>
+ <p class="muted">${esc(user.loginId)}<br>${paidUnlocked()?'✅ Unlock သက်တမ်း: '+new Date(user.unlockUntil).toLocaleDateString():(trialActive()?'🎁 ၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် ကျန် '+trialRemainingText():'Paid Unlock မရသေးပါ')}</p>
  <button class="btn navy" onclick="logout()">အကောင့်မှ ထွက်ရန်</button></div>`;return;}
  $('main').innerHTML=`<h2 class="gold3d">အကောင့်ဖွင့် / ဝင်ရန်</h2>
+ <div class="trialBanner">🎁 အကောင့်အသစ် ဖွင့်သူတိုင်း ၂၄ နာရီ အခမဲ့ စမ်းသုံးခွင့် ရပါမည်<small>Paid ကဏ္ဍများအပါအဝင် ကဏ္ဍအားလုံးကို အခမဲ့ နားထောင်/ဖတ်ရှုနိုင်ပါသည်။</small></div>
  <div class="field"><label>အမည် (အကောင့်အသစ်အတွက်)</label><input id="name" placeholder="ဥပမာ Mg Nay Zin Latt"></div>
  <div class="field"><label>Gmail လိပ်စာ သို့မဟုတ် ဖုန်းနံပါတ် *</label><input id="loginId" placeholder="09… သို့မဟုတ် name@gmail.com"></div>
  <div class="field"><label>Password *</label><input id="password" type="password" placeholder="အနည်းဆုံး ၈ လုံး"></div>
@@ -416,6 +536,8 @@ function payCard(x){const date=x.createdAt?new Date(x.createdAt).toLocaleString(
   </div>
   ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}
   ${receiptView(x)}
+  <button class="btn checkBtn" onclick="checkReceipt(${x.id},this)">🤖 AI ပြေစာအတု စစ်ဆေးရန်</button>
+  <div id="check-${x.id}">${checkResults[x.id]?checkResultHtml(checkResults[x.id]):''}</div>
   ${x.status==='pending'?`<div class="row" style="margin-top:12px"><button class="btn" onclick="review(${x.id},'approve')">✅ အတည်ပြုရန်</button>
   <button class="btn ghost" onclick="review(${x.id},'reject')">ပယ်ချရန်</button></div>`:''}</div>`;}
 async function renderAdmin(){const [s,p]=await Promise.all([api('/api/admin/stats'),api('/api/admin/payments')]);
@@ -442,7 +564,27 @@ async function renderAdmin(){const [s,p]=await Promise.all([api('/api/admin/stat
   <td><div class="row"><button class="btn navy" onclick="bookForm(${b.id})">ပြင်ရန်</button>
   <button class="btn ghost" onclick="delBook(${b.id})">ဖျက်ရန်</button></div></td></tr>`).join('')||'<tr><td colspan="4">စာအုပ် မရှိသေးပါ။</td></tr>'}</tbody></table></div></section>`;
  clearInterval(pollTimer);
- pollTimer=setInterval(()=>{if(tab==='admin'&&!document.hidden&&!$('modal').classList.contains('open')&&!$('reader').classList.contains('open'))renderAdmin();},8000);}
+ pollTimer=setInterval(()=>{if(tab==='admin'&&!checkingId&&!document.hidden&&!$('modal').classList.contains('open')&&!$('reader').classList.contains('open'))renderAdmin();},8000);}
+function checkResultHtml(d){const cls=d.score>=80?'good':d.score>=55?'mid':'bad';
+ const icon=st=>st==='ok'?'✅':st==='bad'?'❌':st==='warn'?'⚠️':'ℹ️';
+ const meta=d.metadata||{};
+ const metaTxt=[meta.format?String(meta.format).toUpperCase():'',meta.width&&meta.height?meta.width+'×'+meta.height+'px':'',
+  meta.fileSize?(meta.fileSize/1024).toFixed(1)+' KB':'',meta.exif?'EXIF ပါ':'EXIF မပါ'].filter(Boolean).join(' • ');
+ return `<div class="checkResult ${cls}">
+  <div class="checkScore">${mmNum(d.score)} / ၁၀၀</div>
+  <div style="font-weight:900;font-size:18px">${esc(d.verdictLabel||'')}</div>
+  <div class="muted">ယုံကြည်မှုအမှတ် (Trust Score) ${mmNum(d.score)} • သံသယအမှတ် ${mmNum(d.riskScore)}${metaTxt?' • '+esc(metaTxt):''}</div>
+  <div style="margin-top:8px">${(d.checks||[]).map(c=>`<div class="checkItem">${icon(c.status)} <b>${esc(c.label)}</b><br>${esc(c.detail)}</div>`).join('')}</div>
+  ${d.ocrTextPreview?`<div class="checkItem"><b>OCR ဖတ်ရသော စာသား (အကျဉ်း)</b><br><span class="muted">${esc(d.ocrTextPreview)}</span></div>`:''}
+  <div class="heuristicNote">ℹ️ ${esc(d.disclaimer||'ဤရလဒ်သည် စည်းမျဉ်းအခြေပြု အလိုအလျောက် (heuristic) စစ်ဆေးချက်သာ ဖြစ်ပြီး External AI မဟုတ်ပါ။')}</div>
+ </div>`;}
+async function checkReceipt(id,btn){const box=$('check-'+id);if(!box)return;
+ checkingId=id;if(btn){btn.disabled=true;btn.textContent='⏳ စစ်ဆေးနေပါသည်…';}
+ box.innerHTML='<div class="checkResult mid">⏳ ပြေစာကို အလိုအလျောက် စစ်ဆေးနေပါသည်… (hash ထပ်နေမှု၊ OCR ပမာဏ/အကောင့်၊ ဖိုင် metadata၊ ပုံအရွယ်အစား/EXIF)</div>';
+ try{const d=await api('/api/admin/payments/'+id+'/check',{method:'POST'});
+  checkResults[id]=d;box.innerHTML=checkResultHtml(d);}
+ catch(e){box.innerHTML='<div class="checkResult bad">❌ စစ်ဆေးမှု မအောင်မြင်ပါ: '+esc(e.message)+'</div>';}
+ checkingId=null;if(btn){btn.disabled=false;btn.textContent='🤖 AI ပြေစာအတု စစ်ဆေးရန်';}}
 async function review(id,action){await api('/api/admin/payments/'+id+'/'+action,{method:'POST'});renderAdmin();}
 async function delBook(id){if(!confirm('ဖျက်မှာ သေချာလား?'))return;
  await api('/api/admin/books/'+id,{method:'DELETE'});load();}
