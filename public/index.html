@@ -4,48 +4,77 @@
 <title>သုတစာပေ</title>
 <meta name="theme-color" content="#0B2A5B">
 <style>
-:root{--orange:#F97316;--navy:#0B2A5B;--bg:#F4F6FB;--card:#fff;--text:#17233B;--muted:#64748B}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,'Noto Sans Myanmar',sans-serif;background:var(--bg);color:var(--text)}
+:root{--orange:#F97316;--orange2:#FFB020;--navy:#0b2a5b;--navy2:#123a7d;--bg:#EEF2F9;--card:#fff;--text:#17233B;--muted:#64748B;--shadow:0 10px 30px rgba(11,42,91,.14)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,'Noto Sans Myanmar',sans-serif;color:var(--text);background:radial-gradient(600px 300px at 110% -50px,rgba(249,115,22,.18),transparent 60%),radial-gradient(500px 260px at -10% 200px,rgba(11,42,91,.12),transparent 60%),var(--bg);min-height:100vh}
 button{font-family:inherit;cursor:pointer}input,select,textarea{font-family:inherit;font-size:16px}
-#splash{position:fixed;inset:0;background:linear-gradient(160deg,var(--navy),#123a7d);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;z-index:50}
-#splash .logo{font-size:64px}#splash h1{color:var(--orange);font-size:40px;margin:8px}
-#splash p{line-height:1.9;font-size:17px;max-width:520px}
-.bar{width:80%;max-width:360px;height:8px;background:#ffffff33;border-radius:99px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--orange);width:0;transition:width .2s linear}
-header{background:var(--navy);color:#fff;padding:16px;position:sticky;top:0;z-index:20}
-header h1{margin:0;color:var(--orange);font-size:26px}
-.wrap{max-width:900px;margin:auto;padding:14px 14px 120px}
-.search{width:100%;padding:13px;border-radius:14px;border:1px solid #CBD5E1;margin:12px 0}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
-.chip{border:2px solid var(--navy);background:#fff;color:var(--navy);border-radius:99px;padding:9px 15px;white-space:nowrap;font-weight:700}
-.chip.on{background:var(--orange);border-color:var(--orange);color:#fff}
+#splash{position:fixed;inset:0;background:radial-gradient(500px 300px at 50% -60px,rgba(249,115,22,.45),transparent 65%),linear-gradient(165deg,#071D42,var(--navy) 55%,var(--navy2));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;z-index:50;overflow:hidden}
+#splash:before{content:"📖  🎧  📚  ✨";position:absolute;top:34px;letter-spacing:18px;font-size:22px;opacity:.55}
+#splash .logo{font-size:78px;filter:drop-shadow(0 14px 24px rgba(0,0,0,.4));animation:float 2.6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-10px)}}
+#splash h1{font-size:46px;margin:6px;background:linear-gradient(90deg,var(--orange),var(--orange2));-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:.5px}
+#splash p{line-height:2;font-size:17px;max-width:540px;color:#E7EEFA}
+.bar{width:82%;max-width:370px;height:10px;background:#ffffff2b;border-radius:99px;overflow:hidden;box-shadow:inset 0 1px 3px #0006}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--orange),var(--orange2));width:0;transition:width .25s linear;border-radius:99px}
+#splash .btn{box-shadow:0 12px 28px rgba(249,115,22,.45)}
+header{background:radial-gradient(420px 180px at 105% -40px,rgba(249,115,22,.55),transparent 65%),linear-gradient(120deg,#071D42,var(--navy) 60%,var(--navy2));color:#fff;padding:20px 18px 26px;position:sticky;top:0;z-index:20;border-radius:0 0 28px 28px;box-shadow:0 12px 30px rgba(11,42,91,.35)}
+header h1{margin:0;font-size:30px;background:linear-gradient(90deg,#fff,#FFD9B0);-webkit-background-clip:text;background-clip:text;color:transparent}
+header .tag{color:#FFC48A;font-size:14px;margin-top:3px;font-weight:700}
+#userLine{margin-top:8px;display:inline-block;background:#ffffff1f;border:1px solid #ffffff30;padding:5px 12px;border-radius:99px;font-size:13px!important}
+.wrap{max-width:960px;margin:auto;padding:16px 14px 150px}
+.wrap>h2{color:var(--navy);font-size:24px;margin:8px 2px 14px}
+.search{width:100%;padding:16px 18px;border-radius:18px;border:2px solid transparent;background:#fff;box-shadow:var(--shadow);margin:4px 0 14px;outline:none}
+.search:focus{border-color:var(--orange)}
+.chips{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 14px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{border:2px solid #D7E1F2;background:#fff;color:var(--navy);border-radius:18px;padding:12px 16px;white-space:nowrap;font-weight:800;box-shadow:0 6px 16px rgba(11,42,91,.08);transition:.2s}
+.chip:before{content:"📚 "}
+.chip:first-child:before{content:"🏠 "}
+.chip:nth-child(2):before{content:"👻 "}
+.chip:nth-child(3):before{content:"🎨 "}
+.chip:nth-child(4):before{content:"📖 "}
+.chip:nth-child(5):before{content:"🎧 "}
+.chip.on{background:linear-gradient(120deg,var(--orange),var(--orange2));border-color:transparent;color:#fff;transform:translateY(-2px);box-shadow:0 10px 22px rgba(249,115,22,.4)}
 @keyframes pageflip{0%{transform:perspective(900px) rotateY(-55deg);opacity:.2}100%{transform:none;opacity:1}}
 .flip{animation:pageflip .55s ease;transform-origin:left center}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
-.card{background:var(--card);border-radius:18px;padding:14px;box-shadow:0 4px 18px #0b2a5b14}
-.card img{width:100%;height:150px;object-fit:cover;border-radius:12px;background:linear-gradient(140deg,var(--navy),var(--orange))}
-.card h3{margin:10px 0 4px;font-size:18px}.muted{color:var(--muted);font-size:14px;line-height:1.6}
-.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:16px}
+@media(max-width:480px){.grid{grid-template-columns:1fr 1fr;gap:12px}.card{padding:10px!important}.card img{height:132px!important}}
+.card{position:relative;background:var(--card);border-radius:22px;padding:14px;box-shadow:var(--shadow);border:1px solid #E6EDF8;transition:.2s;overflow:hidden}
+.card:hover{transform:translateY(-3px)}
+.card img{width:100%;height:168px;object-fit:cover;border-radius:16px;background:linear-gradient(140deg,var(--navy),var(--orange));box-shadow:0 8px 18px rgba(11,42,91,.22)}
+.card h3{margin:11px 0 4px;font-size:18px;color:var(--navy);line-height:1.45}
+.muted{color:var(--muted);font-size:14px;line-height:1.65}
+.badge{position:absolute;top:22px;left:22px;display:inline-block;padding:5px 11px;border-radius:99px;font-size:12px;font-weight:800;box-shadow:0 6px 14px rgba(0,0,0,.22);backdrop-filter:blur(4px)}
 .paid{background:#FFF1E6;color:#C2410C}.free{background:#E6F7EE;color:#15803D}
-.btn{background:var(--orange);color:#fff;border:0;border-radius:14px;padding:13px 18px;font-weight:800;font-size:16px;width:100%;margin-top:10px}
-.btn.navy{background:var(--navy)}.btn.ghost{background:#fff;color:var(--navy);border:2px solid var(--navy)}
+.btn{background:linear-gradient(120deg,var(--orange),var(--orange2));color:#fff;border:0;border-radius:15px;padding:13px 18px;font-weight:800;font-size:16px;width:100%;margin-top:10px;box-shadow:0 8px 18px rgba(249,115,22,.32);transition:.15s}
+.btn:active{transform:scale(.98)}
+.btn.navy{background:linear-gradient(120deg,var(--navy),var(--navy2));box-shadow:0 8px 18px rgba(11,42,91,.3)}
+.btn.ghost{background:#fff;color:var(--navy);border:2px solid #D7E1F2;box-shadow:none}
 .btn:disabled{opacity:.5}
-nav.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #E2E8F0;display:flex;z-index:30}
-nav.tabs button{flex:1;background:none;border:0;padding:12px 2px;font-weight:700;color:var(--muted);font-size:13px}
-nav.tabs button.on{color:var(--orange)}
-.modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:40}
-.modal.open{display:flex}.sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:20px}
-.field{margin:12px 0}.field label{font-weight:800;display:block;margin-bottom:6px}
-.field input,.field select,.field textarea{width:100%;padding:13px;border:1px solid #CBD5E1;border-radius:12px}
-.err{background:#FEF2F2;color:#B91C1C;padding:12px;border-radius:12px;line-height:1.7}
-.ok{background:#F0FDF4;color:#15803D;padding:12px;border-radius:12px;line-height:1.7}
-#player{position:fixed;left:10px;right:10px;bottom:64px;background:var(--navy);color:#fff;border-radius:18px;padding:12px;display:none;z-index:35;box-shadow:0 10px 30px #0005}
-#player.show{display:block}.controls{display:flex;align-items:center;justify-content:center;gap:8px}
-.controls button{background:#ffffff22;color:#fff;border:0;border-radius:50%;width:46px;height:46px;font-size:18px}
-.controls .play{background:var(--orange);width:60px;height:60px;font-size:24px}
-#seek{width:100%}select.speed{border-radius:10px;padding:6px}
-.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat div{background:#fff;border-radius:14px;padding:14px}
-.stat b{font-size:24px;color:var(--navy);display:block}
+nav.tabs{position:fixed;bottom:10px;left:10px;right:10px;max-width:640px;margin:auto;background:rgba(255,255,255,.94);backdrop-filter:blur(14px);border:1px solid #E2E8F0;border-radius:22px;display:flex;z-index:30;box-shadow:0 14px 34px rgba(11,42,91,.22);padding:6px}
+nav.tabs button{flex:1;background:none;border:0;padding:10px 2px;font-weight:800;color:var(--muted);font-size:12.5px;border-radius:16px;line-height:1.5}
+nav.tabs button.on{color:#fff;background:linear-gradient(120deg,var(--orange),var(--orange2));box-shadow:0 8px 16px rgba(249,115,22,.35)}
+.modal{position:fixed;inset:0;background:rgba(7,29,66,.55);backdrop-filter:blur(4px);display:none;align-items:flex-end;justify-content:center;z-index:40}
+.modal.open{display:flex}.sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:26px 26px 0 0;padding:22px;box-shadow:0 -14px 40px rgba(0,0,0,.3)}
+.sheet h2{color:var(--navy);margin-top:2px}
+.field{margin:13px 0}.field label{font-weight:800;display:block;margin-bottom:7px;color:var(--navy)}
+.field input,.field select,.field textarea{width:100%;padding:14px;border:2px solid #DCE6F4;border-radius:14px;background:#F8FAFF;outline:none}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--orange);background:#fff}
+.err{background:#FEF2F2;color:#B91C1C;padding:13px;border-radius:14px;line-height:1.7}
+.ok{background:#F0FDF4;color:#15803D;padding:13px;border-radius:14px;line-height:1.7}
+#player{position:fixed;left:10px;right:10px;bottom:86px;max-width:640px;margin:auto;background:radial-gradient(300px 120px at 100% 0,rgba(249,115,22,.5),transparent 65%),linear-gradient(130deg,#071D42,var(--navy));color:#fff;border:1px solid #ffffff2a;border-radius:24px;padding:16px 16px 13px;display:none;z-index:35;box-shadow:0 18px 42px rgba(7,29,66,.5)}
+#player.show{display:block;animation:rise .35s ease}
+@keyframes rise{from{transform:translateY(24px);opacity:0}}
+#player:before{content:"🎧 ယခုနားဆင်နေသည်";display:block;color:#FFC48A;font-size:12px;font-weight:800;margin-bottom:5px}
+#pTitle{font-size:18px;line-height:1.5}
+.controls{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.controls button{background:#ffffff20;color:#fff;border:1px solid #ffffff2e;border-radius:50%;width:47px;height:47px;font-size:17px}
+.controls .play{background:linear-gradient(130deg,var(--orange),var(--orange2));width:64px;height:64px;font-size:25px;border:0;box-shadow:0 10px 24px rgba(249,115,22,.5)}
+#seek{width:100%;accent-color:var(--orange);height:28px}
+select.speed{border-radius:11px;padding:8px;border:0;background:#ffffff22;color:#fff;font-weight:700}
+select.speed option{color:#17233B}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stat div{background:#fff;border-radius:18px;padding:16px;box-shadow:var(--shadow);border-top:4px solid var(--orange);color:var(--muted);font-weight:700}
+.stat b{font-size:27px;color:var(--navy);display:block;margin-bottom:3px}
 .row{display:flex;gap:8px}.row>*{flex:1}
 </style></head><body>
 <div id="splash"><div class="logo">📚</div><h1>သုတစာပေ</h1>
@@ -53,7 +82,7 @@ nav.tabs button.on{color:var(--orange)}
 <div class="bar"><i id="splashBar"></i></div><p id="splashCount">၁၀ စက္ကန့်</p>
 <button class="btn" style="max-width:320px" onclick="hideSplash()">စတင်အသုံးပြုရန်</button></div>
 
-<header><h1>📚 သုတစာပေ</h1><div id="userLine" class="muted" style="color:#CBD5E1"></div></header>
+<header><h1>📚 သုတစာပေ</h1><div class="tag">🎧 အသံဇာတ်လမ်း • 📖 စာပေ • 🎨 ရုပ်ပြ</div><div id="userLine" class="muted" style="color:#CBD5E1"></div></header>
 <div class="wrap" id="main"></div>
 
 <div id="player"><b id="pTitle"></b>
