@@ -373,31 +373,115 @@ function playBook(id){const b=books.find(x=>x.id===id);if(!b)return;
  if(b.locked){if(needLogin())return;tab='pay';render();return;}
  playlist=books.filter(x=>x.category===b.category&&x.hasAudio&&!x.locked);
  trackIdx=playlist.findIndex(x=>x.id===id);startTrack();}
+/* ===== အပိုင်းခွဲထားသော အသံဖိုင် Player =====
+   ကြီးသော MP3 ကို server က အပိုင်းများခွဲ၍ သိမ်းထားလျှင် (audioParts>1)
+   အပိုင်းတစ်ခု ပြီးတိုင်း နောက်အပိုင်းကို အလိုအလျောက် ဆက်ဖွင့်သည်။
+   စုစုပေါင်းကြာချိန်နှင့် seek နေရာကို အပိုင်းအရွယ်အစား (byte) အချိုးဖြင့်
+   ခန့်မှန်းပြီး၊ အပိုင်းတစ်ခု၏ အမှန်ကြာချိန်ကို သိရတိုင်း ပြန်ညှိသည်။ */
+let partIdx=0,partSizes=[0],partDurations=[],pendingSeek=null,pendingPlay=false;
+let preloadPartIdx=-1,audioErrShown=false,lastSavedProgress=-1,seekTimer=null;
+const preloadAudio=(typeof Audio!=='undefined')?new Audio():null;
+if(preloadAudio){preloadAudio.preload='auto';
+ preloadAudio.addEventListener('loadedmetadata',()=>{
+  if(preloadPartIdx>=0&&isFinite(preloadAudio.duration)&&preloadAudio.duration>0)
+   partDurations[preloadPartIdx]=preloadAudio.duration;});}
+function partCount(){return partSizes.length||1;}
+function audioPartUrl(b,idx,preload){const q=[];
+ if(partCount()>1||idx>0)q.push('part='+idx);
+ if(preload)q.push('preload=1');
+ if(token)q.push('token='+encodeURIComponent(token));
+ return '/api/books/'+b.id+'/audio'+(q.length?'?'+q.join('&'):'');}
+function partDurationEst(i){if(partDurations[i])return partDurations[i];
+ let knownSec=0,knownBytes=0;
+ partDurations.forEach((d,j)=>{if(d&&partSizes[j]){knownSec+=d;knownBytes+=partSizes[j];}});
+ if(knownBytes&&partSizes[i])return partSizes[i]*knownSec/knownBytes;
+ const a=$('audio');if(i===partIdx&&a.duration&&isFinite(a.duration))return a.duration;
+ return 0;}
+function totalDurationEst(){let t=0;for(let i=0;i<partCount();i++)t+=partDurationEst(i);return t;}
+function globalTime(){let t=$('audio').currentTime||0;
+ for(let i=0;i<partIdx;i++)t+=partDurationEst(i);return t;}
+function loadPart(idx,seekTo,autoplay){const b=playlist[trackIdx];if(!b)return;const a=$('audio');
+ partIdx=idx;pendingSeek=(seekTo&&seekTo>0)?seekTo:null;
+ pendingPlay=autoplay!==false;preloadPartIdx=-1;
+ a.src=audioPartUrl(b,idx,false);
+ try{a.playbackRate=parseFloat($('speed').value)||1;}catch(e){}
+ showPlayer();syncPlayerUI();
+ // seek နေရာရှိလျှင် metadata ရပြီးမှ ထိုနေရာမှ စဖွင့်သည် (အစက အသံထွက်မလာစေရန်)
+ if(pendingSeek===null&&pendingPlay)a.play().then(syncPlayerUI).catch(syncPlayerUI);}
+function seekGlobal(target){const total=totalDurationEst(),a=$('audio');
+ if(!total||!isFinite(total)){return;}
+ target=Math.max(0,Math.min(target,Math.max(0,total-0.5)));
+ let cum=0;
+ for(let i=0;i<partCount();i++){const d=partDurationEst(i);
+  if(target<cum+d||i===partCount()-1){const offset=Math.max(0,target-cum);
+   if(i===partIdx&&a.duration&&isFinite(a.duration))
+    a.currentTime=Math.min(offset,Math.max(0,a.duration-0.25));
+   else loadPart(i,offset,!a.paused);
+   return;}
+  cum+=d;}}
 function syncPlayerUI(){const a=$('audio'),b=playlist[trackIdx];
  $('playBtn').textContent=a.paused?'▶':'⏸';$('miniIc').textContent=a.paused?'▶':'⏸';
- if(b){$('pTitle').textContent=b.title;$('miniTitle').textContent=b.title;}}
-function stopPlayer(){const a=$('audio');try{a.pause();a.removeAttribute('src');a.load();}catch(e){}
- playlist=[];trackIdx=-1;$('seek').value=0;$('playBtn').textContent='▶';$('miniIc').textContent='🎧';
+ if(b){$('pTitle').textContent=b.title+(partCount()>1?' (အပိုင်း '+mmNum(partIdx+1)+'/'+mmNum(partCount())+')':'');
+  $('miniTitle').textContent=b.title;}}
+function stopPlayer(){const a=$('audio');playlist=[];trackIdx=-1;
+ partIdx=0;partSizes=[0];partDurations=[];pendingSeek=null;preloadPartIdx=-1;
+ try{a.pause();a.removeAttribute('src');a.load();}catch(e){}
+ if(preloadAudio){try{preloadAudio.pause();preloadAudio.removeAttribute('src');preloadAudio.load();}catch(e){}}
+ $('seek').value=0;$('playBtn').textContent='▶';$('miniIc').textContent='🎧';
  $('player').classList.remove('show');$('playerMini').classList.remove('show');}
 function hidePlayer(){$('player').classList.remove('show');
  if(playlist[trackIdx])$('playerMini').classList.add('show');syncPlayerUI();}
 function showPlayer(){$('playerMini').classList.remove('show');
  $('player').classList.add('show');syncPlayerUI();}
-function startTrack(){const b=playlist[trackIdx];if(!b)return;const a=$('audio');
- a.src='/api/books/'+b.id+'/audio'+(token?'?token='+encodeURIComponent(token):'');
- showPlayer();a.play().then(syncPlayerUI).catch(syncPlayerUI);
+function startTrack(){const b=playlist[trackIdx];if(!b)return;
+ partSizes=(b.audioPartSizes&&b.audioPartSizes.length)?b.audioPartSizes.slice():[0];
+ partDurations=[];audioErrShown=false;lastSavedProgress=-1;
+ if(preloadAudio){try{preloadAudio.pause();preloadAudio.removeAttribute('src');}catch(e){}}
+ loadPart(0,0,true);
  if(user)api('/api/my/library/'+b.id,{method:'POST',body:{}}).catch(()=>{});}
 function togglePlay(){const a=$('audio');if(a.paused)a.play().then(syncPlayerUI).catch(()=>{});else a.pause();syncPlayerUI();}
-function skip(s){$('audio').currentTime+=s}function replay(){$('audio').currentTime=0;$('audio').play()}
+function skip(s){if(totalDurationEst())seekGlobal(globalTime()+s);
+ else $('audio').currentTime=Math.max(0,$('audio').currentTime+s);}
+function replay(){if(partIdx===0){const a=$('audio');a.currentTime=0;a.play().then(syncPlayerUI).catch(()=>{});}
+ else loadPart(0,0,true);}
 function nextTrack(){if(trackIdx<playlist.length-1){trackIdx++;startTrack()}}
 function prevTrack(){if(trackIdx>0){trackIdx--;startTrack()}}
 function setSpeed(){$('audio').playbackRate=parseFloat($('speed').value)}
-$('audio').addEventListener('timeupdate',e=>{const a=e.target;if(a.duration)$('seek').value=a.currentTime/a.duration*100;
- const b=playlist[trackIdx];if(b&&user&&Math.floor(a.currentTime)%10===0)
-  api('/api/my/library/'+b.id,{method:'POST',body:{progress:a.currentTime}}).catch(()=>{});});
-$('audio').addEventListener('ended',nextTrack);
+$('audio').addEventListener('loadedmetadata',e=>{const a=e.target;
+ if(isFinite(a.duration)&&a.duration>0)partDurations[partIdx]=a.duration;
+ try{a.playbackRate=parseFloat($('speed').value)||1;}catch(err){}
+ if(pendingSeek!==null){a.currentTime=Math.min(pendingSeek,Math.max(0,(a.duration||pendingSeek)-0.25));
+  pendingSeek=null;if(pendingPlay)a.play().then(syncPlayerUI).catch(syncPlayerUI);}
+ const total=totalDurationEst();if(total)$('seek').value=globalTime()/total*100;
+ syncPlayerUI();});
+$('audio').addEventListener('timeupdate',e=>{const a=e.target,total=totalDurationEst();
+ if(total)$('seek').value=globalTime()/total*100;
+ // နောက်အပိုင်းကို ကြိုတင် preload လုပ်ထားလျှင် အပိုင်းအကူးအပြောင်း မပြတ်တော့ပါ
+ const b=playlist[trackIdx];
+ if(b&&preloadAudio&&partIdx+1<partCount()&&a.duration&&isFinite(a.duration)&&
+    a.duration-a.currentTime<45&&preloadPartIdx!==partIdx+1){
+  preloadPartIdx=partIdx+1;preloadAudio.src=audioPartUrl(b,preloadPartIdx,true);}
+ const sec=Math.floor(globalTime());
+ if(b&&user&&sec%10===0&&sec!==lastSavedProgress){lastSavedProgress=sec;
+  api('/api/my/library/'+b.id,{method:'POST',body:{progress:globalTime()}}).catch(()=>{});}});
+$('audio').addEventListener('ended',()=>{
+ if(partIdx+1<partCount())loadPart(partIdx+1,0,true); // နောက်အပိုင်း ဆက်ဖွင့်သည်
+ else nextTrack();});
+$('audio').addEventListener('error',()=>{const a=$('audio');
+ if(playlist[trackIdx]&&a.getAttribute('src')&&!audioErrShown){audioErrShown=true;
+  alert('အသံဖိုင် ဖွင့်မရပါ။ အင်တာနက် စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။');}
+ syncPlayerUI();});
 $('audio').addEventListener('play',syncPlayerUI);$('audio').addEventListener('pause',syncPlayerUI);
-$('seek').addEventListener('input',e=>{const a=$('audio');if(a.duration)a.currentTime=e.target.value/100*a.duration});
+$('seek').addEventListener('input',e=>{const total=totalDurationEst();if(!total)return;
+ const target=e.target.value/100*total;
+ // အပိုင်းအတွင်း seek ကို ချက်ချင်း၊ အပိုင်းကျော် seek ကို ခဏစောင့်၍ လုပ်သည်
+ // (ဆွဲရင်း အပိုင်းများစွာ ဆက်တိုက် load မဖြစ်စေရန်)
+ let cum=0,targetPart=partCount()-1;
+ for(let i=0;i<partCount();i++){const d=partDurationEst(i);
+  if(target<cum+d){targetPart=i;break;}cum+=d;}
+ clearTimeout(seekTimer);
+ if(targetPart===partIdx)seekGlobal(target);
+ else seekTimer=setTimeout(()=>seekGlobal(target),350);});
 const PDFJS_CDN='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
 const PDFJS_WORKER='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
 function loadPdfJs(){if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
@@ -681,7 +765,7 @@ function bookForm(id){const b=books.find(x=>x.id===id)||{};editingBook=id?b:null
  <div class="field"><label>Paid / အခမဲ့</label><select id="bPaid">
   <option value="auto">ကဏ္ဍအလိုက် အလိုအလျောက်</option><option value="1">Paid (Lock)</option><option value="0">အခမဲ့</option></select></div>
  <div class="field"><label>အကြောင်းအကျဉ်း</label><textarea id="bDesc">${esc(b.description||'')}</textarea></div>
- <div class="field"><label>အသံဖိုင် (200MB အထိ)</label><input type="file" id="bAudio" accept="audio/*"></div>
+ <div class="field"><label>အသံဖိုင် (200MB အထိ — 50MB ထက်ကြီးသော MP3 ကို အလိုအလျောက် အပိုင်းခွဲ၍ တင်ပါမည်)</label><input type="file" id="bAudio" accept="audio/*"></div>
  <div class="field"><label>စာအုပ် PDF (200MB အထိ)</label><input type="file" id="bPdf" accept="application/pdf" onchange="updateCoverPreview()"></div>
  <div class="field"><label>မျက်နှာဖုံးပုံ (မထည့်ပါက PDF ပထမစာမျက်နှာကို အလိုအလျောက် သုံးပါမည်)</label><input type="file" id="bCover" accept="image/*" onchange="updateCoverPreview()">
  <label class="autoCoverRow"><input type="checkbox" id="bAutoCover" onchange="updateCoverPreview()" ${b.coverUrl?'':'checked'}>
@@ -751,7 +835,10 @@ async function saveBook(id){const saveBtn=$('bSave');if(saveBtn)saveBtn.disabled
   if($('bAudio').files[0])fd.append('audio',$('bAudio').files[0]);
   if($('bPdf').files[0])fd.append('pdf',$('bPdf').files[0]);
   if(coverFile)fd.append('cover',coverFile);
-  $('bMsg').innerHTML='<div class="ok">တင်နေပါသည်… ဖိုင်ကြီးလျှင် ခဏစောင့်ပါ။</div>';
+  const audioFile=$('bAudio').files[0];
+  $('bMsg').innerHTML='<div class="ok">'+(audioFile&&audioFile.size>49000000
+   ?'အသံဖိုင် ကြီးသဖြင့် အပိုင်းများ ခွဲ၍ တင်နေပါသည်… အချိန်ကြာနိုင်ပါသည်။ စာမျက်နှာကို မပိတ်ပါနှင့်။'
+   :'တင်နေပါသည်… ဖိုင်ကြီးလျှင် ခဏစောင့်ပါ။')+'</div>';
   const d=await api(id?'/api/admin/books/'+id:'/api/admin/books',{method:id?'PUT':'POST',body:fd});
   if(d&&d.book)thumbCache.delete(String(d.book.id));
   closeModal();await load();tab='admin';render();
