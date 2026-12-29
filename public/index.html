@@ -108,6 +108,97 @@ select.speed option{color:#17233B}
 .stat{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stat div{background:#fff;border-radius:18px;padding:16px;box-shadow:var(--shadow);border-top:4px solid var(--orange);color:var(--muted);font-weight:700}
 .stat b{font-size:27px;color:var(--navy);display:block;margin-bottom:3px}
 .row{display:flex;gap:8px}.row>*{flex:1}
+
+/* ===== Gold 3D headings / menu ===== */
+.gold3d,header h1,#splash h1,.sectionTitle,.wrap>h2,.wrap>h3,.catCard .t,.adminHero h2,.payHead h3{
+ background:linear-gradient(180deg,#fffbe6 0%,#ffe98a 22%,#ffd23e 40%,#b8860b 52%,#ffdf6b 64%,#fff3b0 82%,#c99612 100%);
+ -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+ filter:drop-shadow(0 1px 0 #7a5200) drop-shadow(0 2px 0 rgba(90,58,0,.85)) drop-shadow(0 3px 2px rgba(0,0,0,.55)) drop-shadow(0 6px 14px rgba(0,0,0,.45));
+ letter-spacing:.2px}
+header .tag{color:#ffe9a8;text-shadow:0 1px 0 #7a5200,0 2px 8px rgba(0,0,0,.6)}
+.viewTab{color:#ffeec2;text-shadow:0 1px 0 rgba(90,58,0,.8),0 2px 6px rgba(0,0,0,.55)}
+.viewTab.on{color:#fff8dc;text-shadow:0 1px 0 #7a2d00,0 2px 6px rgba(0,0,0,.5)}
+.backBtn{color:#ffeec2;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+/* headings inside white cards keep readable dark-gold */
+.card h2,.card h3,.sheet h2{background:none;-webkit-text-fill-color:currentColor;color:var(--navy);filter:none}
+/* ===== Category image cards ===== */
+.catCard{position:relative;padding:0;overflow:hidden;isolation:isolate;min-height:230px}
+.catCard img.catImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.catCard:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(4,18,44,.08) 30%,rgba(4,18,44,.55) 62%,rgba(4,18,44,.92))}
+.catCard .catBody{margin-top:auto;padding:18px;display:flex;flex-direction:column;gap:8px}
+.catCard .d{flex:none;color:#fff3d6;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+/* ===== Player hide / mini ===== */
+#pHide{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid #ffffff40;background:#ffffff26;color:#fff;font-size:19px;font-weight:900;z-index:2}
+#player{padding-right:62px}
+#playerMini{position:fixed;right:14px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:36;display:none;align-items:center;gap:9px;max-width:min(78vw,340px);min-height:56px;padding:10px 16px 10px 12px;border-radius:99px;border:1px solid #ffd23e88;background:linear-gradient(130deg,#071d42,#123a7d);color:#ffeec2;font-weight:800;box-shadow:0 14px 34px rgba(0,0,0,.5)}
+#playerMini.show{display:flex}
+#playerMini .miniIc{flex:0 0 38px;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(130deg,var(--orange),var(--orange2));color:#fff;font-size:17px}
+#playerMini .miniTitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+/* ===== In-app reader ===== */
+#reader{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;background:#071d42}
+#reader.open{display:flex}
+#readerHead{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:linear-gradient(120deg,#071d42,#123a7d);color:#fff}
+#readerTitle{flex:1;min-width:0;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#readerClose{flex:0 0 48px;width:48px;height:48px;border-radius:50%;border:1px solid #ffffff40;background:#ffffff26;color:#fff;font-size:20px;font-weight:900}
+#readerFrame{flex:1;width:100%;border:0;background:#fff}
+#readerFoot{padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:#071d42;text-align:center}
+#readerFoot a{color:#ffe9a8;font-size:13px}
+/* ===== Admin dashboard ===== */
+.adminHero{background:rgba(7,29,66,.55);border:1px solid #ffd23e55;border-radius:26px;padding:20px 18px;margin-bottom:16px;backdrop-filter:blur(8px);box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.adminHero h2{margin:0 0 6px;font-size:clamp(26px,6vw,36px)}
+.adminHero p{margin:0;color:#ffeec2;line-height:1.8}
+.stat{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.stat div{border:1px solid #e6edf8;border-top:5px solid var(--orange);border-radius:20px;min-height:104px}
+.stat div.hot{border-top-color:#dc2626;background:#fff7f7}
+.paySection{background:rgba(255,255,255,.97);border:2px solid #ffd23e;border-radius:26px;padding:18px 14px;margin:18px 0;box-shadow:0 20px 44px rgba(0,0,0,.35)}
+.payHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.payHead h3{margin:0;font-size:24px;background:linear-gradient(180deg,#8a6100,#c99612 45%,#7a5200);-webkit-background-clip:text;background-clip:text}
+.pendingPill{background:#dc2626;color:#fff;border-radius:99px;padding:6px 14px;font-weight:900;font-size:14px}
+.payCard{border:1px solid #e2e8f0;border-left:6px solid #f59e0b;border-radius:20px;padding:16px;margin:14px 0;background:#fff;box-shadow:0 10px 26px rgba(11,42,91,.10);overflow:hidden}
+.payCard.approved{border-left-color:#16a34a}.payCard.rejected{border-left-color:#dc2626;opacity:.92}
+.payGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.payGrid div{background:#f8faff;border:1px solid #e6edf8;border-radius:14px;padding:10px 12px;min-width:0;overflow-wrap:anywhere}
+.payGrid small{display:block;color:var(--muted);font-weight:800;margin-bottom:3px}
+.statusPill{display:inline-block;padding:5px 13px;border-radius:99px;font-weight:900;font-size:13px}
+.statusPill.pending{background:#fef3c7;color:#92400e}.statusPill.approved{background:#dcfce7;color:#166534}.statusPill.rejected{background:#fee2e2;color:#991b1b}
+.receiptBox{margin-top:12px;background:#0b2a5b08;border:1px dashed #cbd5e1;border-radius:16px;padding:12px}
+.receiptBox img{max-width:100%;max-height:520px;width:auto;display:block;margin:auto;border-radius:12px}
+.receiptBox iframe{width:100%;height:min(62vh,560px);border:0;border-radius:12px;background:#fff}
+.receiptName{overflow-wrap:anywhere;color:var(--muted);font-size:13px;margin-top:8px}
+.adminBooks{background:rgba(255,255,255,.97);border-radius:26px;padding:18px 14px;margin:18px 0;box-shadow:0 20px 44px rgba(0,0,0,.3)}
+.adminBooks h3{color:var(--navy);margin-top:0;font-size:22px}
+.tableWrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.adminTable{width:100%;border-collapse:collapse;min-width:560px}
+table.adminTable th{text-align:left;color:#fff;background:linear-gradient(120deg,var(--navy),var(--navy2));padding:13px 12px;font-size:14px}
+table.adminTable th:first-child{border-radius:14px 0 0 0}table.adminTable th:last-child{border-radius:0 14px 0 0}
+table.adminTable td{padding:12px;border-bottom:1px solid #e6edf8;vertical-align:top;overflow-wrap:anywhere}
+table.adminTable tr:nth-child(even) td{background:#f8faff}
+table.adminTable .btn{margin-top:0;padding:11px 12px;font-size:14px;white-space:nowrap}
+/* ===== Mobile excellence ===== */
+html,body{overflow-x:hidden;max-width:100%}
+img,iframe{max-width:100%}
+header{padding-top:calc(16px + env(safe-area-inset-top))}
+nav.tabs{bottom:calc(10px + env(safe-area-inset-bottom))}
+#player{bottom:calc(92px + env(safe-area-inset-bottom))}
+.wrap{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+.btn,.chip,.viewTab,.backBtn,#adminBtn{min-height:48px}
+.controls button{width:50px;height:50px;flex:0 0 auto}
+.sheet{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+@media(max-width:640px){
+ .wrap{padding-left:12px;padding-right:12px}
+ header h1{font-size:27px}.logoBox{width:50px;height:50px;flex-basis:50px}
+ .catGrid{gap:12px}.catCard{min-height:205px}.catCard .t{font-size:18px}.catCard .catBody{padding:14px}
+ .sectionTitle{font-size:23px}
+ .stat{grid-template-columns:1fr 1fr}.stat b{font-size:24px}
+ .row{flex-direction:column}
+ nav.tabs button{font-size:11.5px;padding:10px 1px}
+ #player{left:8px;right:8px;padding:14px 58px 12px 14px}
+ .controls{gap:6px}.controls button{width:46px;height:46px}.controls .play{width:60px;height:60px}
+ select.speed{min-height:44px}
+ .payGrid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:380px){.catGrid{grid-template-columns:1fr}.catCard{min-height:190px}.grid{grid-template-columns:1fr 1fr}.payGrid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){body,#splash .logo{animation:none}}
 </style></head><body>
 <div id="splash"><div class="logo">📚</div><h1>သုတစာပေ</h1>
 <p>မင်္ဂလာပါ စာပေသုတ Application အားအသုံးပြုသည့်အတွက်ကျေးဇူးအထူးတင်ရှိပါသည်။ နားထောင်လိုသည့် ကဏ္ဍအလိုက်ကိုယ်တိုင်ရှာဖွေလေ့လာဖတ်ရှုနိုင်ပြီး အသံဖိုင်များလည်း လွယ်ကူစွာနားဆင်နိုင်ရန်ပြုလုပ်ပေးထားပါသည်။ ကျေးဇူးတင်ပါသည်</p>
@@ -120,7 +211,7 @@ select.speed option{color:#17233B}
 <div id="userLine" class="muted" style="color:#CBD5E1"></div></header>
 <div class="wrap" id="main"></div>
 
-<div id="player"><b id="pTitle"></b>
+<div id="player"><button id="pHide" onclick="hidePlayer()" aria-label="Player ဖျောက်ရန်" title="ဖျောက်ရန်">✕</button><b id="pTitle"></b>
 <input type="range" id="seek" min="0" max="100" value="0">
 <div class="controls">
 <button onclick="prevTrack()" title="Previous">⏮</button>
@@ -132,6 +223,11 @@ select.speed option{color:#17233B}
 <select class="speed" id="speed" onchange="setSpeed()"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select>
 </div><audio id="audio" preload="metadata"></audio></div>
 
+<button id="playerMini" onclick="showPlayer()" aria-label="Player ပြန်ဖွင့်ရန်"><span class="miniIc" id="miniIc">🎧</span><span class="miniTitle" id="miniTitle">နားဆင်နေသည်</span></button>
+<div id="reader" role="dialog" aria-label="စာအုပ်ဖတ်ရှုရန်"><div id="readerHead"><div id="readerTitle"></div>
+<button id="readerClose" onclick="closeReader()" aria-label="ပိတ်ရန်">✕</button></div>
+<iframe id="readerFrame" title="စာအုပ်"></iframe>
+<div id="readerFoot"><a id="readerOpen" href="#" target="_blank" rel="noopener">မပေါ်ပါက ဒီနေရာနှိပ်၍ ဖွင့်ပါ</a></div></div>
 <nav class="tabs" id="tabs"></nav>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 
@@ -140,7 +236,7 @@ const $=id=>document.getElementById(id);
 let token=localStorage.getItem('ts_token')||'', user=null, books=[], categories=[], accounts={}, price=5000;
 let tab='home', cat='အားလုံး', query='', playlist=[], trackIdx=-1, pollTimer=null;
 let homeView='main', selectedCat=null;
-const CATMETA={'သရဲ/တစ္ဆေအသံဇာတ်လမ်း':['👻','ရင်ခုန်စရာ ညဇာတ်လမ်းများ','navy'],'ရုပ်ပြစာပေ':['🖼','ရုပ်ပြများနှင့် ဖတ်ရှုရန်','orange'],'ဝတ္ထုစာပေ':['📘','ဝတ္ထုရှည်များ နားထောင်/ဖတ်ရှုရန်','blue'],'အခြားအသံဇာတ်လမ်း':['🎧','အမျိုးမျိုး အသံဇာတ်လမ်းများ','orange']};
+const CATMETA={'သရဲ/တစ္ဆေအသံဇာတ်လမ်း':['/img/ghost.webp','ရင်ခုန်စရာ ညဇာတ်လမ်းများ','navy'],'ရုပ်ပြစာပေ':['/img/comic.webp','ရုပ်ပြများနှင့် ဖတ်ရှုရန်','orange'],'ဝတ္ထုစာပေ':['/img/novel.webp','ဝတ္ထုရှည်များ နားထောင်/ဖတ်ရှုရန်','blue'],'အခြားအသံဇာတ်လမ်း':['/img/audio.webp','အမျိုးမျိုး အသံဇာတ်လမ်းများ','orange']};
 const mmNum=n=>String(n).replace(/\d/g,d=>'၀၁၂၃၄၅၆၇၈၉'[d]);
 let splashLeft=10;
 const splashTimer=setInterval(()=>{splashLeft--; $('splashBar').style.width=((10-splashLeft)*10)+'%';
@@ -180,18 +276,18 @@ function renderHome(){const m=$('main');
  const vt=[['main','🏠 ပင်မ'],['fav','🤍 အကြိုက်ဆုံး'],['new','🕐 မကြားသေးမိ']];
  let body='';
  if(query){const list=books.filter(b=>(b.title+b.author+b.category).toLowerCase().includes(query.toLowerCase()));
-  body=`<h2 class="sectionTitle">🔍 ရှာဖွေမှုရလဒ်</h2><div class="pageWrap"><div id="list" class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">မတွေ့ပါ။</p>'}</div></div>`;}
+  body=`<h2 class="sectionTitle gold3d">ရှာဖွေမှုရလဒ်</h2><div class="pageWrap"><div id="list" class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">မတွေ့ပါ။</p>'}</div></div>`;}
  else if(selectedCat){const list=books.filter(b=>b.category===selectedCat);
   body=`<button class="backBtn" onclick="closeCat()">← ကဏ္ဍများ</button>
-  <h2 class="sectionTitle">${(CATMETA[selectedCat]||['📚'])[0]} ${esc(selectedCat)}</h2>
+  <h2 class="sectionTitle gold3d">${esc(selectedCat)}</h2>
   <div class="pageWrap"><div id="list" class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">ဤကဏ္ဍတွင် စာအုပ် မရှိသေးပါ။</p>'}</div></div>`;}
  else if(homeView==='main'){
-  body=`<h2 class="sectionTitle">ကဏ္ဍ ရွေးချယ်ပါ</h2><div class="catGrid pageFlip">${categories.map(c=>{
-   const meta=CATMETA[c]||['📚','','navy'];const n=books.filter(b=>b.category===c).length;
-   return `<button class="catCard ${meta[2]}" onclick="openCat('${c}')"><span class="ic">${meta[0]}</span>
-   <span class="t">${esc(c)}</span><span class="d">${meta[1]}</span>
-   <span class="countPill">စာအုပ် ${mmNum(n)} အုပ်</span></button>`}).join('')}</div>
-  <h2 class="sectionTitle" style="margin-top:26px">📚 စာအုပ်အားလုံး</h2>
+  body=`<h2 class="sectionTitle gold3d">ကဏ္ဍ ရွေးချယ်ပါ</h2><div class="catGrid pageFlip">${categories.map(c=>{
+   const meta=CATMETA[c]||['/img/novel.webp','','navy'];const n=books.filter(b=>b.category===c).length;
+   return `<button class="catCard ${meta[2]}" onclick="openCat('${c}')" aria-label="${esc(c)}"><img class="catImg" src="${meta[0]}" alt="" loading="lazy">
+   <span class="catBody"><span class="t gold3d">${esc(c)}</span><span class="d">${meta[1]}</span>
+   <span class="countPill">စာအုပ် ${mmNum(n)} အုပ်</span></span></button>`}).join('')}</div>
+  <h2 class="sectionTitle gold3d" style="margin-top:26px">စာအုပ်အားလုံး</h2>
   <div class="pageWrap"><div id="list" class="grid">${books.map(bookCard).join('')||'<p class="muted-light">စာအုပ် မရှိသေးပါ။</p>'}</div></div>`;}
  else{body=`<div id="list"><p class="muted-light">ခဏစောင့်ပါ…</p></div>`;}
  m.innerHTML=`<div class="menuPanel">
@@ -203,12 +299,12 @@ function renderHomeKeepFocus(){const v=query;renderHome();const el=document.quer
 async function fillViewList(){const el=$('list');if(!el)return;
  if(homeView==='fav'){if(!user){el.innerHTML='<p class="muted-light">အကြိုက်ဆုံးစာရင်းအတွက် အကောင့်ဝင်ပါ။</p><button class="btn" onclick="go(\'account\')">အကောင့်ဝင်ရန်</button>';return;}
   try{const d=await api('/api/my/library');const list=d.items.filter(x=>x.favorite);
-   el.innerHTML=`<h2 class="sectionTitle">🤍 အကြိုက်ဆုံး</h2><div class="pageWrap"><div class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">အကြိုက်ဆုံး မရှိသေးပါ။ စာအုပ်မှာ ⭐ နှိပ်ပြီး ထည့်ပါ။</p>'}</div></div>`;}
+   el.innerHTML=`<h2 class="sectionTitle gold3d">အကြိုက်ဆုံး</h2><div class="pageWrap"><div class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">အကြိုက်ဆုံး မရှိသေးပါ။ စာအုပ်မှာ ⭐ နှိပ်ပြီး ထည့်ပါ။</p>'}</div></div>`;}
   catch(e){el.innerHTML='<p class="muted-light">'+esc(e.message)+'</p>';}}
  else if(homeView==='new'){let heard=new Set();
   if(user){try{const d=await api('/api/my/library');heard=new Set(d.items.map(x=>x.id));}catch(e){}}
   const list=books.filter(b=>!heard.has(b.id));
-  el.innerHTML=`<h2 class="sectionTitle">🕐 မကြားသေးမိ</h2><div class="pageWrap"><div class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">အားလုံး နားထောင်ပြီးပါပြီ။</p>'}</div></div>`;}}
+  el.innerHTML=`<h2 class="sectionTitle gold3d">မကြားသေးမိ</h2><div class="pageWrap"><div class="grid pageFlip">${list.map(bookCard).join('')||'<p class="muted-light">အားလုံး နားထောင်ပြီးပါပြီ။</p>'}</div></div>`;}}
 function renderList(){const list=books.filter(b=>(cat==='အားလုံး'||b.category===cat)&&
  (b.title+b.author+b.category).toLowerCase().includes(query.toLowerCase()));
  if($('list'))$('list').innerHTML=list.map(bookCard).join('')||'<p class="muted-light">မတွေ့ပါ။</p>';}
@@ -217,11 +313,18 @@ function playBook(id){const b=books.find(x=>x.id===id);if(!b)return;
  if(b.locked){if(needLogin())return;tab='pay';render();return;}
  playlist=books.filter(x=>x.category===b.category&&x.hasAudio&&!x.locked);
  trackIdx=playlist.findIndex(x=>x.id===id);startTrack();}
+function syncPlayerUI(){const a=$('audio'),b=playlist[trackIdx];
+ $('playBtn').textContent=a.paused?'▶':'⏸';$('miniIc').textContent=a.paused?'▶':'⏸';
+ if(b){$('pTitle').textContent=b.title;$('miniTitle').textContent=b.title;}}
+function hidePlayer(){$('player').classList.remove('show');
+ if(playlist[trackIdx])$('playerMini').classList.add('show');syncPlayerUI();}
+function showPlayer(){$('playerMini').classList.remove('show');
+ $('player').classList.add('show');syncPlayerUI();}
 function startTrack(){const b=playlist[trackIdx];if(!b)return;const a=$('audio');
  a.src='/api/books/'+b.id+'/audio'+(token?'?token='+encodeURIComponent(token):'');
- $('pTitle').textContent=b.title;$('player').classList.add('show');a.play();$('playBtn').textContent='⏸';
+ showPlayer();a.play().then(syncPlayerUI).catch(syncPlayerUI);
  if(user)api('/api/my/library/'+b.id,{method:'POST',body:{}}).catch(()=>{});}
-function togglePlay(){const a=$('audio');if(a.paused){a.play();$('playBtn').textContent='⏸'}else{a.pause();$('playBtn').textContent='▶'}}
+function togglePlay(){const a=$('audio');if(a.paused)a.play().then(syncPlayerUI).catch(()=>{});else a.pause();syncPlayerUI();}
 function skip(s){$('audio').currentTime+=s}function replay(){$('audio').currentTime=0;$('audio').play()}
 function nextTrack(){if(trackIdx<playlist.length-1){trackIdx++;startTrack()}}
 function prevTrack(){if(trackIdx>0){trackIdx--;startTrack()}}
@@ -230,16 +333,24 @@ $('audio').addEventListener('timeupdate',e=>{const a=e.target;if(a.duration)$('s
  const b=playlist[trackIdx];if(b&&user&&Math.floor(a.currentTime)%10===0)
   api('/api/my/library/'+b.id,{method:'POST',body:{progress:a.currentTime}}).catch(()=>{});});
 $('audio').addEventListener('ended',nextTrack);
+$('audio').addEventListener('play',syncPlayerUI);$('audio').addEventListener('pause',syncPlayerUI);
 $('seek').addEventListener('input',e=>{const a=$('audio');if(a.duration)a.currentTime=e.target.value/100*a.duration});
-function readBook(id){const b=books.find(x=>x.id===id);if(b.locked){if(needLogin())return;tab='pay';render();return;}
- window.open('/api/books/'+id+'/pdf'+(token?'?token='+encodeURIComponent(token):''),'_blank');}
+function readBook(id){const b=books.find(x=>x.id===id);if(!b)return;
+ if(b.locked){if(needLogin())return;tab='pay';render();return;}
+ const url='/api/books/'+id+'/pdf'+(token?'?token='+encodeURIComponent(token):'');
+ $('readerTitle').textContent='📖 '+b.title;$('readerFrame').src=url;$('readerOpen').href=url;
+ $('reader').classList.add('open');document.body.style.overflow='hidden';
+ if(user)api('/api/my/library/'+id,{method:'POST',body:{}}).catch(()=>{});}
+function closeReader(){$('reader').classList.remove('open');$('readerFrame').src='about:blank';
+ document.body.style.overflow='';}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('reader').classList.contains('open'))closeReader();});
 async function fav(id){if(needLogin())return;await api('/api/my/library/'+id,{method:'POST',body:{favorite:true}});alert('အကြိုက်ဆုံးစာရင်းသို့ ထည့်ပြီးပါပြီ။');}
 async function renderMy(){if(!user){$('main').innerHTML='<p class="muted">အကောင့်ဝင်ပါ။</p>';return;}
  const d=await api('/api/my/library');
- $('main').innerHTML='<h2>📖 ကျွန်ုပ်၏ စာအုပ်များ</h2><div class="grid flip">'+
+ $('main').innerHTML='<h2 class="gold3d">ကျွန်ုပ်၏ စာအုပ်များ</h2><div class="grid flip">'+
   (d.items.map(bookCard).join('')||'<p class="muted">မရှိသေးပါ။</p>')+'</div>';}
 function renderPay(){if(!user){$('main').innerHTML='<p class="muted">ငွေပေးချေရန် အကောင့်ဝင်ပါ။</p><button class="btn" onclick="go(\'account\')">အကောင့်ဝင်ရန်</button>';return;}
- $('main').innerHTML=`<h2>💳 Paid Unlock — တစ်လ ${price.toLocaleString()} MMK</h2>
+ $('main').innerHTML=`<h2 class="gold3d">Paid Unlock — တစ်လ ${price.toLocaleString()} MMK</h2>
  <p class="muted">သရဲ/တစ္ဆေအသံဇာတ်လမ်းနှင့် ရုပ်ပြစာပေကဏ္ဍများအတွက် ဖြစ်ပါသည်။ ကျန်ကဏ္ဍများ အခမဲ့ပါ။</p>
  ${user.unlocked?'<div class="ok">✅ Unlock ရထားပါသည်။ သက်တမ်း: '+new Date(user.unlockUntil).toLocaleDateString()+'</div>':''}
  ${Object.entries(accounts).map(([k,a])=>`<div class="card" style="margin:12px 0"><h3>${a.label}</h3>
@@ -247,12 +358,12 @@ function renderPay(){if(!user){$('main').innerHTML='<p class="muted">ငွေ�
   <button class="btn ghost" onclick="navigator.clipboard.writeText('${a.number}');alert('နံပါတ် ကူးပြီးပါပြီ။')">နံပါတ် ကူးရန်</button></div>`).join('')}
  <div class="field"><label>ငွေပေးချေနည်းလမ်း</label><select id="method">
  <option value="wavepay">WavePay</option><option value="kbzpay">KBZPay</option></select></div>
- <div class="field"><label>ပြေစာပုံ</label><input type="file" id="receipt" accept="image/*"></div>
+ <div class="field"><label>ပြေစာဖိုင် (ပုံ / PDF / မည်သည့်ဖိုင်အမျိုးအစားမဆို)</label><input type="file" id="receipt"></div>
  <div id="payMsg"></div><button class="btn" onclick="submitPay()">ပြေစာတင်သွင်းမည်</button>
- <h3>ကျွန်ုပ်၏ ငွေပေးချေမှုများ</h3><div id="myPays">ခဏစောင့်ပါ…</div>`;
+ <h3 class="gold3d">ကျွန်ုပ်၏ ငွေပေးချေမှုများ</h3><div id="myPays">ခဏစောင့်ပါ…</div>`;
  api('/api/my/payments').then(d=>{$('myPays').innerHTML=d.payments.map(p=>
   `<div class="card" style="margin:8px 0">${p.method} • ${p.amount.toLocaleString()} MMK • <b>${p.status}</b><br><span class="muted">${esc(p.note||'')}</span></div>`).join('')||'<p class="muted">မရှိသေးပါ။</p>';});}
-async function submitPay(){const f=$('receipt').files[0];if(!f)return alert('ပြေစာပုံ ရွေးပါ။');
+async function submitPay(){const f=$('receipt').files[0];if(!f)return alert('ပြေစာဖိုင် ရွေးပါ။');
  const fd=new FormData();fd.append('method',$('method').value);fd.append('receipt',f);
  try{const d=await api('/api/payments',{method:'POST',body:fd});user=d.user;
   $('payMsg').innerHTML='<div class="'+(d.status==='approved'?'ok':'err')+'">'+esc(d.note)+'</div>';load();}
@@ -260,7 +371,7 @@ async function submitPay(){const f=$('receipt').files[0];if(!f)return alert('ပ
 function renderAccount(){if(user){$('main').innerHTML=`<div class="card"><h2>👤 ${esc(user.name)}</h2>
  <p class="muted">${esc(user.loginId)}<br>${user.unlocked?'✅ Unlock သက်တမ်း: '+new Date(user.unlockUntil).toLocaleDateString():'Paid Unlock မရသေးပါ'}</p>
  <button class="btn navy" onclick="logout()">အကောင့်မှ ထွက်ရန်</button></div>`;return;}
- $('main').innerHTML=`<h2>🔑 အကောင့်ဖွင့် / ဝင်ရန်</h2>
+ $('main').innerHTML=`<h2 class="gold3d">အကောင့်ဖွင့် / ဝင်ရန်</h2>
  <div class="field"><label>အမည် (အကောင့်အသစ်အတွက်)</label><input id="name" placeholder="ဥပမာ Mg Nay Zin Latt"></div>
  <div class="field"><label>Gmail လိပ်စာ သို့မဟုတ် ဖုန်းနံပါတ် *</label><input id="loginId" placeholder="09… သို့မဟုတ် name@gmail.com"></div>
  <div class="field"><label>Password *</label><input id="password" type="password" placeholder="အနည်းဆုံး ၈ လုံး"></div>
@@ -274,23 +385,64 @@ async function authDo(kind){try{const d=await api('/api/auth/'+kind,{method:'POS
  catch(e){$('authMsg').innerHTML='<div class="err">'+esc(e.message)+'</div>';}}
 async function logout(){await api('/api/auth/logout',{method:'POST'}).catch(()=>{});
  token='';localStorage.removeItem('ts_token');user=null;tab='home';load();}
+function receiptView(x){if(!x.receiptUrl)return '<div class="receiptBox">ပြေစာဖိုင် မရှိပါ။</div>';
+ const url=x.receiptUrl+'?token='+encodeURIComponent(token);
+ const name=x.receiptFilename||x.receipt_name||'receipt';
+ const mime=(x.receiptMime||x.receipt_mime||'').toLowerCase();
+ const ext=(name.split('.').pop()||'').toLowerCase();
+ const isImg=mime.startsWith('image/')||['jpg','jpeg','png','webp','gif','bmp','svg','heic','heif'].includes(ext);
+ const isPdf=mime==='application/pdf'||ext==='pdf';
+ let view='';
+ if(isImg)view=`<img src="${url}" alt="ပြေစာ" loading="lazy">`;
+ else if(isPdf)view=`<iframe src="${url}" title="ပြေစာ PDF"></iframe>`;
+ else view=`<p>ဒီဖိုင်အမျိုးအစားကို App အတွင်း တိုက်ရိုက်မပြနိုင်ပါ။ အောက်ခလုတ်ဖြင့် ဖွင့်/ဒေါင်းလုပ် လုပ်ပါ။</p>`;
+ return `<div class="receiptBox">${view}
+  <div class="receiptName">📎 ${esc(name)}${mime?' • '+esc(mime):''}</div>
+  <a href="${url}" target="_blank" rel="noopener"><button type="button" class="btn navy">ပြေစာဖိုင် ဖွင့်ရန် / ဒေါင်းလုပ်လုပ်ရန်</button></a></div>`;}
+function payCard(x){const date=x.createdAt?new Date(x.createdAt).toLocaleString():'-';
+ return `<div class="payCard ${esc(x.status)}">
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+   <b style="font-size:19px;color:var(--navy)">${esc(x.userName||x.user_name||'-')}</b>
+   <span class="statusPill ${esc(x.status)}">${esc(x.status)}</span></div>
+  <div class="payGrid">
+   <div><small>အသုံးပြုသူနာမည် (Username)</small><b>${esc(x.userName||x.user_name||'-')}</b></div>
+   <div><small>Login ID</small><b>${esc(x.loginId||x.login_id||'-')}</b></div>
+   <div><small>အသုံးပြုသူ ID နံပါတ်</small><b>#${x.user_id??x.userId??'-'}</b></div>
+   <div><small>ငွေပေးချေမှု ID</small><b>#${x.id}</b></div>
+   <div><small>နည်းလမ်း</small><b>${esc(x.method)}</b></div>
+   <div><small>ပမာဏ</small><b>${Number(x.amount||0).toLocaleString()} MMK</b></div>
+   <div><small>အခြေအနေ</small><b>${esc(x.status)}</b></div>
+   <div><small>ရက်စွဲ/အချိန်</small><b>${esc(date)}</b></div>
+  </div>
+  ${x.note?`<div class="muted">${esc(x.note)}</div>`:''}
+  ${receiptView(x)}
+  ${x.status==='pending'?`<div class="row" style="margin-top:12px"><button class="btn" onclick="review(${x.id},'approve')">✅ အတည်ပြုရန်</button>
+  <button class="btn ghost" onclick="review(${x.id},'reject')">ပယ်ချရန်</button></div>`:''}</div>`;}
 async function renderAdmin(){const [s,p]=await Promise.all([api('/api/admin/stats'),api('/api/admin/payments')]);
- $('main').innerHTML=`<h2>🛠 Admin Dashboard</h2><div class="stat">
- <div><b>${s.users}</b>အသုံးပြုသူ</div><div><b>${s.books}</b>စာအုပ်</div>
- <div><b>${s.downloads}</b>နားဆင်/ဖတ်ရှု</div><div><b>${s.paidUsers}</b>Paid Unlock</div>
- <div><b>${s.pendingPayments}</b>စစ်ရန်စောင့်ဆိုင်း</div><div><b>${s.totalIncome.toLocaleString()}</b>ဝင်ငွေ MMK</div></div>
+ const pending=p.payments.filter(x=>x.status==='pending');
+ const rest=p.payments.filter(x=>x.status!=='pending');
+ $('main').innerHTML=`<div class="adminHero"><h2 class="gold3d">Admin Dashboard</h2>
+ <p>ငွေပေးချေမှုများ စစ်ဆေးရန်၊ စာအုပ်များ စီမံရန်နှင့် App အခြေအနေကို ကြည့်ရန်။</p></div>
+ <div class="stat">
+ <div class="${s.pendingPayments?'hot':''}"><b>${s.pendingPayments}</b>⏳ စစ်ရန်စောင့်ဆိုင်း</div>
+ <div><b>${s.totalIncome.toLocaleString()}</b>💰 ဝင်ငွေ MMK</div>
+ <div><b>${s.users}</b>👥 အသုံးပြုသူ</div><div><b>${s.books}</b>📚 စာအုပ်</div>
+ <div><b>${s.downloads}</b>🎧 နားဆင်/ဖတ်ရှု</div><div><b>${s.paidUsers}</b>✅ Paid Unlock</div></div>
+ <section class="paySection"><div class="payHead"><h3>ငွေပေးချေမှု စစ်ဆေးရန်</h3>
+ ${pending.length?`<span class="pendingPill">စောင့်ဆိုင်း ${mmNum(pending.length)} ခု</span>`:'<span class="statusPill approved">စောင့်ဆိုင်းမှု မရှိပါ</span>'}
+ <span class="muted">(အလိုအလျောက် Update)</span></div>
+ ${pending.map(payCard).join('')||'<p class="muted">စစ်ဆေးရန် စောင့်ဆိုင်းနေသော ငွေပေးချေမှု မရှိပါ။</p>'}
+ ${rest.length?`<h3 style="color:var(--navy)">ယခင် ငွေပေးချေမှုများ</h3>${rest.map(payCard).join('')}`:''}
+ </section>
+ <section class="adminBooks"><h3>📚 စာအုပ်များ စီမံရန်</h3>
  <button class="btn" onclick="bookForm()">➕ စာအုပ်အသစ် တင်ရန်</button>
- <h3>စာအုပ်များ</h3>${books.map(b=>`<div class="card" style="margin:8px 0"><b>${esc(b.title)}</b>
-  <span class="muted">${esc(b.category)} • နားဆင်/ဖတ် ${b.downloads}</span>
-  <div class="row"><button class="btn navy" onclick="bookForm(${b.id})">ပြင်ရန်</button>
-  <button class="btn ghost" onclick="delBook(${b.id})">ဖျက်ရန်</button></div></div>`).join('')}
- <h3>ငွေပေးချေမှုများ (အလိုအလျောက် Update)</h3>
- ${p.payments.map(x=>`<div class="card" style="margin:8px 0"><b>${esc(x.userName)}</b> ${esc(x.loginId)}<br>
-  ${x.method} • ${x.amount.toLocaleString()} MMK • <b>${x.status}</b>
-  ${x.receiptUrl?`<br><img src="${x.receiptUrl}?token=${encodeURIComponent(token)}" style="max-width:100%;border-radius:12px">`:''}
-  ${x.status==='pending'?`<div class="row"><button class="btn" onclick="review(${x.id},'approve')">အတည်ပြုရန်</button>
-  <button class="btn ghost" onclick="review(${x.id},'reject')">ပယ်ချရန်</button></div>`:''}</div>`).join('')||'<p class="muted">မရှိသေးပါ။</p>'}`;
- pollTimer=setInterval(()=>{if(tab==='admin')renderAdmin();},8000);}
+ <div class="tableWrap"><table class="adminTable"><thead><tr><th>စာအုပ်</th><th>ကဏ္ဍ</th><th>နားဆင်/ဖတ်</th><th>လုပ်ဆောင်ချက်</th></tr></thead>
+ <tbody>${books.map(b=>`<tr><td><b>${esc(b.title)}</b><br><span class="muted">${esc(b.author||'')} ${esc(b.chapter||'')}</span></td>
+  <td>${esc(b.category)}<br><span class="muted">${b.paid?'Paid':'အခမဲ့'}</span></td><td>${b.downloads}</td>
+  <td><div class="row"><button class="btn navy" onclick="bookForm(${b.id})">ပြင်ရန်</button>
+  <button class="btn ghost" onclick="delBook(${b.id})">ဖျက်ရန်</button></div></td></tr>`).join('')||'<tr><td colspan="4">စာအုပ် မရှိသေးပါ။</td></tr>'}</tbody></table></div></section>`;
+ clearInterval(pollTimer);
+ pollTimer=setInterval(()=>{if(tab==='admin'&&!document.hidden&&!$('modal').classList.contains('open')&&!$('reader').classList.contains('open'))renderAdmin();},8000);}
 async function review(id,action){await api('/api/admin/payments/'+id+'/'+action,{method:'POST'});renderAdmin();}
 async function delBook(id){if(!confirm('ဖျက်မှာ သေချာလား?'))return;
  await api('/api/admin/books/'+id,{method:'DELETE'});load();}
